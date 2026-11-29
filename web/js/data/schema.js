@@ -1,0 +1,326 @@
+// Схема данных, проверка записей и миграции (разделы 2, 3, 11).
+// Храним только то, что ввёл пользователь, и служебные поля. Вычисляемое
+// (статус платежа, остаток занятий, суммы месяца) в схему не входит, и запись
+// с лишним полем не пройдёт проверку.
+
+import { isDateString, isMonthString, isTimeString } from '../core/dates.js';
+import { isId } from '../core/ids.js';
+import { MAX_AMOUNT } from '../core/money.js';
+import { safeHttpUrl } from '../core/url.js';
+
+export const SCHEMA_VERSION = 1;
+
+export const CATEGORIES = ['school_meals', 'school_fee', 'one_time', 'club', 'kindergarten', 'other'];
+export const CHILD_KINDS = ['school', 'kindergarten'];
+export const INSTITUTION_TYPES = ['school', 'kindergarten', 'club', 'other'];
+export const PAY_TYPES = ['month', 'package'];
+export const ATTENDANCE = ['present', 'absent'];
+export const REMINDER_OFFSETS = [3, 1, 0];
+export const MAX_URL_LENGTH = 2000;
+export const COLLECTIONS = ['children', 'institutions', 'payments', 'clubs', 'attendance'];
+
+// ---- проверки отдельных значений: возвращают текст ошибки или null ----
+
+const TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+const v = {
+  id: () => (x) => (isId(x) ? null : 'нужен идентификатор'),
+  idOrNull: () => (x) => (x === null || isId(x) ? null : 'нужен идентификатор или пусто'),
+  text: (min, max) => (x) => {
+    if (typeof x !== 'string') return 'нужна строка';
+    const len = [...x.trim()].length;
+    if (x !== x.trim()) return 'лишние пробелы по краям';
+    if (len < min) return 'обязательное поле';
+    if (len > max) return `не длиннее ${max} символов`;
+    if (/[\u0000-\u001f\u007f]/.test(x)) return 'недопустимые символы';
+    return null;
+  },
+  oneOf: (list) => (x) => (list.includes(x) ? null : `одно из: ${list.join(', ')}`),
+  int: (min, max) => (x) => (Number.isInteger(x) && x >= min && x <= max ? null : `целое от ${min} до ${max}`),
+  intOrNull: (min, max) => (x) => (x === null ? null : v.int(min, max)(x)),
+  bool: () => (x) => (typeof x === 'boolean' ? null : 'да или нет'),
+  money: () => (x) => (Number.isInteger(x) && x > 0 && x <= MAX_AMOUNT ? null : 'сумма больше нуля'),
+  date: () => (x) => (isDateString(x) ? null : 'дата ГГГГ-ММ-ДД'),
+  dateOrNull: () => (x) => (x === null || isDateString(x) ? null : 'дата ГГГГ-ММ-ДД или пусто'),
+  monthOrNull: () => (x) => (x === null || isMonthString(x) ? null : 'месяц ГГГГ-ММ или пусто'),
+  time: () => (x) => (isTimeString(x) ? null : 'время ЧЧ:ММ'),
+  ts: () => (x) => (typeof x === 'string' && TS_RE.test(x) && !Number.isNaN(Date.parse(x)) ? null : 'нужна отметка времени'),
+  tsOrNull: () => (x) => (x === null ? null : v.ts()(x)),
+  urlOrNull: () => (x) => {
+    if (x === null) return null;
+    if (typeof x !== 'string' || x.length > MAX_URL_LENGTH) return 'ссылка слишком длинная';
+    return safeHttpUrl(x) === x ? null : 'ссылка только http или https';
+  },
+  schedule: () => (x) => {
+    if (!Array.isArray(x) || x.length < 1 || x.length > 7) return 'от одного до семи дней';
+    const days = new Set();
+    for (const item of x) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return 'неверный день графика';
+      const keys = Object.keys(item).sort().join(',');
+      if (keys !== 'time,weekday') return 'неверный день графика';
+      if (!Number.isInteger(item.weekday) || item.weekday < 1 || item.weekday > 7) return 'день недели от 1 до 7';
+      if (!isTimeString(item.time)) return 'время ЧЧ:ММ';
+      if (days.has(item.weekday)) return 'день недели повторяется';
+      days.add(item.weekday);
+    }
+    return null;
+  },
+  offsets: () => (x) => {
+    if (!Array.isArray(x) || x.length < 1) return 'нужен хотя бы один срок';
+    if (new Set(x).size !== x.length || !x.every((o) => REMINDER_OFFSETS.includes(o))) return 'сроки: 3, 1, 0 дней';
+    return null;
+  },
+};
+
+const stamps = { createdAt: v.ts(), updatedAt: v.ts() };
+
+export const FIELDS = {
+  children: {
+    id: v.id(),
+    name: v.text(1, 40),
+    kind: v.oneOf(CHILD_KINDS),
+    group: v.text(0, 20),
+    birthYear: v.intOrNull(1990, 2100),
+    institutionId: v.idOrNull(),
+    archivedAt: v.tsOrNull(),
+    ...stamps,
+  },
+  institutions: {
+    id: v.id(),
+    name: v.text(1, 60),
+    type: v.oneOf(INSTITUTION_TYPES),
+    cabinetUrl: v.urlOrNull(),
+    ...stamps,
+  },
+  payments: {
+    id: v.id(),
+    title: v.text(1, 60),
+    childId: v.id(),
+    category: v.oneOf(CATEGORIES),
+    amount: v.money(),
+    dueDate: v.date(),
+    paidDate: v.dateOrNull(),
+    institutionId: v.idOrNull(),
+    cabinetUrl: v.urlOrNull(),
+    remind: v.bool(),
+    clubId: v.idOrNull(),
+    clubMonth: v.monthOrNull(),
+    packageLessons: v.intOrNull(1, 99),
+    auto: v.bool(),
+    amountEdited: v.bool(),
+    deletedAt: v.tsOrNull(),
+    ...stamps,
+  },
+  clubs: {
+    id: v.id(),
+    childId: v.id(),
+    title: v.text(1, 60),
+    institutionId: v.idOrNull(),
+    payType: v.oneOf(PAY_TYPES),
+    price: v.money(),
+    payDay: v.intOrNull(1, 28),
+    packageSize: v.intOrNull(1, 99),
+    startDate: v.date(),
+    schedule: v.schedule(),
+    archivedAt: v.tsOrNull(),
+    ...stamps,
+  },
+  attendance: {
+    id: v.id(),
+    clubId: v.id(),
+    date: v.date(),
+    status: v.oneOf(ATTENDANCE),
+    ...stamps,
+  },
+};
+
+export const SETTINGS_FIELDS = {
+  userName: v.text(0, 30),
+  onboarded: v.bool(),
+  remindersEnabled: v.bool(),
+  reminderTime: v.time(),
+  reminderOffsets: v.offsets(),
+  lastBackupAt: v.tsOrNull(),
+  updatedAt: v.ts(),
+};
+
+/** Значения полей по умолчанию при создании записи. */
+export const DEFAULTS = {
+  children: { group: '', birthYear: null, institutionId: null, archivedAt: null },
+  institutions: { cabinetUrl: null },
+  payments: {
+    paidDate: null, institutionId: null, cabinetUrl: null, remind: true, clubId: null,
+    clubMonth: null, packageLessons: null, auto: false, amountEdited: false, deletedAt: null,
+  },
+  clubs: { institutionId: null, payDay: null, packageSize: null, archivedAt: null },
+  attendance: {},
+};
+
+export function defaultSettings(nowIso) {
+  return {
+    userName: '',
+    onboarded: false,
+    remindersEnabled: false,
+    reminderTime: '19:00',
+    reminderOffsets: [3, 1, 0],
+    lastBackupAt: null,
+    updatedAt: nowIso,
+  };
+}
+
+export function emptyState(nowIso) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    settings: defaultSettings(nowIso),
+    children: [],
+    institutions: [],
+    payments: [],
+    clubs: [],
+    attendance: [],
+  };
+}
+
+const isPlainObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
+  && Object.getPrototypeOf(x) === Object.prototype;
+
+function checkFields(fields, obj, where) {
+  if (!isPlainObject(obj)) return [`${where}: запись должна быть объектом`];
+  const errors = [];
+  for (const key of Object.keys(obj)) {
+    if (!Object.hasOwn(fields, key)) errors.push(`${where}: лишнее поле «${key}»`);
+  }
+  for (const [key, check] of Object.entries(fields)) {
+    if (!Object.hasOwn(obj, key)) {
+      errors.push(`${where}: нет поля «${key}»`);
+      continue;
+    }
+    const err = check(obj[key]);
+    if (err) errors.push(`${where}.${key}: ${err}`);
+  }
+  return errors;
+}
+
+/** Проверка одной записи коллекции, включая связи между полями. */
+export function validateRecord(collection, rec) {
+  const fields = FIELDS[collection];
+  if (!fields) return [`неизвестная коллекция «${collection}»`];
+  const where = `${collection}[${isPlainObject(rec) && typeof rec.id === 'string' ? rec.id.slice(0, 8) : '?'}]`;
+  const errors = checkFields(fields, rec, where);
+  if (errors.length) return errors;
+
+  if (collection === 'clubs') {
+    if (rec.payType === 'month' && (rec.payDay === null || rec.packageSize !== null)) {
+      errors.push(`${where}: для абонемента нужен день оплаты и нет размера пакета`);
+    }
+    if (rec.payType === 'package' && (rec.packageSize === null || rec.payDay !== null)) {
+      errors.push(`${where}: для пакета нужно число занятий и нет дня оплаты`);
+    }
+  }
+  if (collection === 'payments') {
+    if (rec.clubMonth !== null && rec.clubId === null) errors.push(`${where}: месяц кружка без кружка`);
+    if (rec.auto && rec.clubId === null) errors.push(`${where}: автоплатёж без кружка`);
+  }
+  if (rec.updatedAt < rec.createdAt) errors.push(`${where}: изменено раньше, чем создано`);
+  return errors;
+}
+
+export function validateSettings(settings) {
+  return checkFields(SETTINGS_FIELDS, settings, 'settings');
+}
+
+/**
+ * Полная проверка состояния: версия, все записи, уникальность и связи.
+ * @returns {string[]} список ошибок; пустой — всё в порядке
+ */
+export function validateState(state) {
+  if (!isPlainObject(state)) return ['данные должны быть объектом'];
+  const errors = [];
+  const allowed = new Set(['schemaVersion', 'settings', ...COLLECTIONS]);
+  for (const key of Object.keys(state)) if (!allowed.has(key)) errors.push(`лишний раздел «${key}»`);
+  if (state.schemaVersion !== SCHEMA_VERSION) errors.push(`версия схемы ${state.schemaVersion}, ожидается ${SCHEMA_VERSION}`);
+  errors.push(...validateSettings(state.settings));
+  for (const col of COLLECTIONS) {
+    if (!Array.isArray(state[col])) {
+      errors.push(`раздел «${col}» должен быть списком`);
+      continue;
+    }
+    for (const rec of state[col]) errors.push(...validateRecord(col, rec));
+  }
+  if (errors.length) return errors;
+
+  // Идентификаторы уникальны во всех коллекциях.
+  const ids = new Set();
+  for (const col of COLLECTIONS) {
+    for (const rec of state[col]) {
+      if (ids.has(rec.id)) errors.push(`повторяется идентификатор ${rec.id}`);
+      ids.add(rec.id);
+    }
+  }
+  const has = (col, id) => state[col].some((r) => r.id === id);
+  const ref = (col, id, where) => {
+    if (id !== null && !has(col, id)) errors.push(`${where}: ссылка на несуществующую запись ${col}`);
+  };
+  for (const c of state.children) ref('institutions', c.institutionId, `children[${c.id.slice(0, 8)}]`);
+  for (const c of state.clubs) {
+    ref('children', c.childId, `clubs[${c.id.slice(0, 8)}]`);
+    ref('institutions', c.institutionId, `clubs[${c.id.slice(0, 8)}]`);
+  }
+  for (const p of state.payments) {
+    const where = `payments[${p.id.slice(0, 8)}]`;
+    ref('children', p.childId, where);
+    ref('institutions', p.institutionId, where);
+    ref('clubs', p.clubId, where);
+  }
+  for (const a of state.attendance) ref('clubs', a.clubId, `attendance[${a.id.slice(0, 8)}]`);
+
+  // Связь «ребёнок: кружок» только в Club.childId: платёж кружка — тому же ребёнку.
+  for (const p of state.payments) {
+    if (p.clubId === null) continue;
+    const club = state.clubs.find((c) => c.id === p.clubId);
+    if (club && club.childId !== p.childId) errors.push(`payments[${p.id.slice(0, 8)}]: ребёнок не совпадает с ребёнком кружка`);
+  }
+  // Одно посещение на кружок в день.
+  const visits = new Set();
+  for (const a of state.attendance) {
+    const key = `${a.clubId}|${a.date}`;
+    if (visits.has(key)) errors.push(`две отметки за ${a.date} в одном кружке`);
+    visits.add(key);
+  }
+  // Пара «кружок, месяц» уникальна среди неудалённых платежей.
+  const months = new Set();
+  for (const p of state.payments) {
+    if (p.clubMonth === null || p.deletedAt !== null) continue;
+    const key = `${p.clubId}|${p.clubMonth}`;
+    if (months.has(key)) errors.push(`два платежа кружка за ${p.clubMonth}`);
+    months.add(key);
+  }
+  return errors;
+}
+
+// ---- миграции ----
+
+/**
+ * Миграции: MIGRATIONS[n] переводит данные версии n в версию n + 1.
+ * Пока версия одна, список пуст.
+ */
+export const MIGRATIONS = {};
+
+/**
+ * Приводит данные к текущей версии схемы. Исходный объект не меняется.
+ * @throws {Error} если версия неизвестна или новее приложения
+ */
+export function migrate(data, { migrations = MIGRATIONS, target = SCHEMA_VERSION } = {}) {
+  if (!isPlainObject(data)) throw new Error('Данные не похожи на данные Кружки');
+  let version = data.schemaVersion;
+  if (!Number.isInteger(version) || version < 1) throw new Error('Нет номера версии схемы');
+  if (version > target) throw new Error('Данные созданы более новой версией приложения');
+  let result = structuredClone(data);
+  while (version < target) {
+    const step = migrations[version];
+    if (!step) throw new Error(`Нет миграции с версии ${version}`);
+    result = step(result);
+    version += 1;
+    result.schemaVersion = version;
+  }
+  return result;
+}

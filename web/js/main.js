@@ -2,6 +2,7 @@
 
 import { backAction, HOME_TAB } from './core/back.js';
 import { installGlobalHandlers, reportError, setErrorNotifier } from './core/errors.js';
+import { initStore } from './data/index.js';
 import { getPlatform } from './platform/index.js';
 import { h, replaceChildren } from './ui/dom.js';
 import { closeTopLayer, layerCount, setEscapeHandler } from './ui/layers.js';
@@ -10,9 +11,18 @@ import { renderTab, TABS } from './screens/tabs.js';
 
 const state = { tab: HOME_TAB };
 
-function start() {
+async function start() {
   const platform = getPlatform();
   const root = document.getElementById('app');
+  mountToast(document.body);
+  setErrorNotifier(showToast);
+
+  const store = initStore(platform);
+  const loaded = await store.load();
+  if (loaded.status === 'recovered') {
+    reportError(new Error(`Повреждённые данные: ${loaded.errors.join('; ')}`),
+      'Не удалось прочитать сохранённые данные. Они отложены отдельно, приложение открыто пустым.');
+  }
 
   const main = h('main', { class: 'app__main', id: 'main', tabindex: '-1' });
   const navButtons = new Map();
@@ -46,16 +56,10 @@ function start() {
   }
 
   replaceChildren(root, main, nav);
-  mountToast(document.body);
-  setErrorNotifier(showToast);
   setEscapeHandler(onBack);
   platform.onBack(onBack);
   showTab(HOME_TAB);
 }
 
 installGlobalHandlers();
-try {
-  start();
-} catch (error) {
-  reportError(error, 'Не удалось запустить приложение.');
-}
+start().catch((error) => reportError(error, 'Не удалось запустить приложение.'));
