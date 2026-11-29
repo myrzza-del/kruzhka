@@ -4,8 +4,8 @@
   --bg: #f4f5f7;
   --surface: #ffffff;
   --text: #1b1d21;
-  --muted: #4f5560;          /* 7,1:1 на белом */
-  --primary: #1f5fa6;        /* 6,4:1 с белым текстом */
+  --muted: #4f5560;          /* 7,5:1 на белом */
+  --primary: #1f5fa6;        /* 6,5:1 с белым текстом */
   --primary-text: #ffffff;
   --danger: #b3261e;         /* 6,5:1 с белым текстом */
   --border: #c9ced6;
@@ -123,8 +123,8 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 /* ---- Подшаг 5а: формы, первый запуск, Главная ---- */
 
 :root {
-  --warn: #8a4b00;           /* 6,6:1 на белом */
-  --ok: #1e6b35;             /* 6,6:1 на белом */
+  --warn: #8a4b00;           /* 6,8:1 на белом */
+  --ok: #1e6b35;             /* 6,5:1 на белом */
   --surface-2: #eef1f5;
 }
 
@@ -376,3 +376,11 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .policy { gap: 8px; }
 .policy__title { margin: 8px 0 0; font-size: 1.0625rem; }
 .policy__p { margin: 0; }
+
+/* ---- Шаг 7: длинные слова без пробелов не раздвигают страницу ---- */
+.list, .pay-card, .details, .form, .field, .empty, .welcome { grid-template-columns: minmax(0, 1fr); }
+.list > li, .row__main, .strip__text, .block__head .block__title { min-width: 0; }
+.row__title, .row__meta, .pay-card__title, .pay-card__meta, .details__row dd, .sheet__title, .sheet__text,
+.empty__text, .empty__title, .screen__hello, .strip__text, .policy__p, .field__label, .toast, .block__note, .hint {
+  overflow-wrap: anywhere;
+}
