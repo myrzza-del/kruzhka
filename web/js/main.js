@@ -7,6 +7,7 @@ import { installGlobalHandlers, reportError, setErrorNotifier } from './core/err
 import { initStore, setBackground } from './data/index.js';
 import { getPlatform } from './platform/index.js';
 import { openChildForm } from './screens/childForm.js';
+import { checkPaymentReturn } from './screens/paymentDetails.js';
 import { renderOnboarding } from './screens/onboarding.js';
 import { renderTab, TABS } from './screens/tabs.js';
 import { h, replaceChildren } from './ui/dom.js';
@@ -66,6 +67,7 @@ async function start() {
     window.scrollTo(0, 0);
   }
   ctx.openTab = showTab;
+  ctx.rerender = render;
 
   function onBack() {
     const action = backAction({ layers: layerCount(), tab: state.tab });
@@ -85,7 +87,9 @@ async function start() {
     if (main.isConnected) render();
   });
   platform.onResume(() => {
-    if (main.isConnected) render();
+    if (!main.isConnected) return;
+    render();
+    checkPaymentReturn(ctx);
   });
 
   if (store.settings().onboarded) {

@@ -2,6 +2,7 @@
 
 import { h } from '../ui/dom.js';
 import { renderHome } from './home.js';
+import { renderPayments } from './payments.js';
 
 export const TABS = [
   { id: 'home', label: 'Главная' },
@@ -10,7 +11,7 @@ export const TABS = [
   { id: 'more', label: 'Ещё' },
 ];
 
-const RENDERERS = { home: renderHome };
+const RENDERERS = { home: renderHome, payments: renderPayments };
 
 /** Экраны, которых ещё нет (подшаги 5б–5г), показывают только заголовок. */
 export function renderTab(id, ctx) {

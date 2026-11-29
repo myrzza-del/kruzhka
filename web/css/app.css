@@ -22,6 +22,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html, body { margin: 0; padding: 0; }
 body { background: var(--bg); color: var(--text); overflow-x: hidden; }
@@ -256,3 +257,55 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .row--lesson .row__buttons .btn { flex: 1; }
 .row__title, .pay-card__title { overflow-wrap: break-word; word-break: normal; }
 .countdown { white-space: nowrap; }
+
+/* ---- Подшаг 5б: Оплаты ---- */
+.screen__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.screen__head .screen__title { margin: 8px 0; }
+
+.filters { display: grid; gap: 12px; margin: 8px 0 16px; }
+.filters__selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  border: 1px solid #8a919c;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
+
+.row--btn { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; min-height: 56px; }
+.row--btn .row__main, .row--btn .row__title, .row--btn .row__meta { display: block; }
+.row--btn .row__amount { display: block; }
+.countdown.tone-paid { color: var(--ok); }
+
+.later { margin-top: 16px; }
+.later__summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+.later[open] .later__summary { margin-bottom: 8px; }
+
+.details { display: grid; gap: 12px; }
+.details__amount { margin: 0; font-size: 1.75rem; font-weight: 700; }
+.details__status { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.details__list { margin: 0; display: grid; gap: 6px; }
+.details__row { display: grid; grid-template-columns: 9em 1fr; gap: 8px; }
+.details__row dt { color: var(--muted); }
+.details__row dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
+
+.badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-weight: 600; font-size: 0.875rem; }
+.badge--due { background: #e3ecf7; color: #17487e; }
+.badge--paid { background: #e2f1e6; color: #1a5c2e; }
+.badge--overdue { background: #fbe4e2; color: #8f1d17; }
+
+.btn--danger-text { color: var(--danger); }

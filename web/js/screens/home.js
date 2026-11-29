@@ -10,6 +10,7 @@ import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
+import { paymentButtonRow } from './payments.js';
 
 function childName(ctx, id) {
   return ctx.store.get('children', id)?.name ?? '';
@@ -45,18 +46,6 @@ function reminderStrip(ctx, p) {
     s.state === 'disabled'
       ? h('button', { type: 'button', class: 'btn btn--ghost', 'data-key': 'enable-reminders', on: { click: () => ctx.enableReminders() } }, 'Включить')
       : null,
-  );
-}
-
-function paymentRow(ctx, p, today) {
-  const c = countdown(p, today);
-  return h('li', { class: 'row', 'data-payment': p.id },
-    h('div', { class: 'row__main' },
-      h('p', { class: 'row__title', text: p.title }),
-      h('p', { class: 'row__meta' }, childName(ctx, p.childId), ' · ',
-        h('span', { class: ['countdown', `tone-${c.tone}`], text: c.text })),
-    ),
-    h('p', { class: 'row__amount', text: formatMoney(p.amount) }),
   );
 }
 
@@ -121,7 +110,7 @@ export function renderHome(ctx) {
       nearest
         ? [nearestCard(ctx, nearest, today), reminderStrip(ctx, nearest)]
         : h('div', { class: 'card empty' }, h('p', { class: 'empty__title', text: 'Все платежи закрыты' }))),
-    soon.length ? section('Скоро и просрочено', h('ul', { class: 'list' }, soon.map((p) => paymentRow(ctx, p, today)))) : null,
+    soon.length ? section('Скоро и просрочено', h('ul', { class: 'list' }, soon.map((p) => paymentButtonRow(ctx, p, today)))) : null,
     section('Сегодня в расписании',
       lessons.length
         ? h('ul', { class: 'list' }, lessons.map((l) => lessonRow(ctx, l, today)))
