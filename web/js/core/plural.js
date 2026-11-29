@@ -17,6 +17,11 @@ export function plural(n, [one, few, many]) {
 export const DAY_FORMS = ['день', 'дня', 'дней'];
 export const LESSON_FORMS = ['занятие', 'занятия', 'занятий'];
 export const PAYMENT_FORMS = ['платёж', 'платежа', 'платежей'];
+export const CLUB_FORMS = ['кружок', 'кружка', 'кружков'];
+/** «Будет удалён 1 платёж», «Будут удалены 2 платежа». */
+export const WILL_BE_DELETED = ['Будет удалён', 'Будут удалены', 'Будут удалены'];
+/** «1 кружок уйдёт», «2 кружка уйдут». */
+export const WILL_GO = ['уйдёт', 'уйдут', 'уйдут'];
 
 /** «21 день», «22 дня», «25 дней». */
 export function pluralDays(n) {

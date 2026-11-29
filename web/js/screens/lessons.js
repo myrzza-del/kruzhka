@@ -6,7 +6,7 @@ import { formatMoney } from '../core/money.js';
 import { addPackage, archiveClub, previewArchiveClub, toggleAttendance } from '../domain/actions.js';
 import { balanceText, canMark, clubBalance, isActive, lessonsOn, weekDates } from '../domain/clubs.js';
 import { formatDay, formatDayYear, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
-import { plural, PAYMENT_FORMS } from '../core/plural.js';
+import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
 import { h } from '../ui/dom.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { openClubForm } from './clubForm.js';
@@ -42,7 +42,7 @@ async function confirmArchive(ctx, club) {
   const today = ctx.today();
   const preview = await ctx.store.transact((tx) => previewArchiveClub(tx, club.id, today));
   const text = preview.count
-    ? `Будут удалены ${preview.count} ${plural(preview.count, PAYMENT_FORMS)} на сумму ${formatMoney(preview.sum)} — неоплаченные, со сроком сегодня и позже. Просроченные и оплаченные останутся.`
+    ? `${plural(preview.count, WILL_BE_DELETED)} ${preview.count} ${plural(preview.count, PAYMENT_FORMS)} на сумму ${formatMoney(preview.sum)}. Удаляются неоплаченные платежи со сроком сегодня и позже; просроченные и оплаченные останутся.`
     : 'Неоплаченных будущих платежей нет. Просроченные и оплаченные останутся.';
   const ok = await confirmDialog({ title: `Отправить «${club.title}» в архив?`, text, okText: 'В архив', danger: true });
   if (!ok) return false;

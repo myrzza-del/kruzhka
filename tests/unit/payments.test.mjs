@@ -136,3 +136,16 @@ test('Итог месяца: оплачено в этом месяце и ост
   assert.equal(s.progress, 10550 / 15551);
   assert.deepEqual(monthSummary([], TODAY), { paid: 0, left: 0, progress: 1 });
 });
+
+test('подтверждения: «Будет удалён 1 платёж», «1 кружок уйдёт», «21 платёж», «2 кружка уйдут»', async () => {
+  const { plural, PAYMENT_FORMS, WILL_BE_DELETED, WILL_GO, CLUB_FORMS } = await import('../../web/js/core/plural.js');
+  const del = (n) => `${plural(n, WILL_BE_DELETED)} ${n} ${plural(n, PAYMENT_FORMS)}`;
+  const go = (n) => `${n} ${plural(n, CLUB_FORMS)} ${plural(n, WILL_GO)}`;
+  assert.equal(del(1), 'Будет удалён 1 платёж');
+  assert.equal(del(2), 'Будут удалены 2 платежа');
+  assert.equal(del(5), 'Будут удалены 5 платежей');
+  assert.equal(del(21), 'Будет удалён 21 платёж');
+  assert.equal(go(1), '1 кружок уйдёт');
+  assert.equal(go(2), '2 кружка уйдут');
+  assert.equal(go(11), '11 кружков уйдут');
+});

@@ -3,6 +3,7 @@
 import { h } from '../ui/dom.js';
 import { renderHome } from './home.js';
 import { renderLessons } from './lessons.js';
+import { renderMore } from './more.js';
 import { renderPayments } from './payments.js';
 
 export const TABS = [
@@ -12,9 +13,8 @@ export const TABS = [
   { id: 'more', label: 'Ещё' },
 ];
 
-const RENDERERS = { home: renderHome, payments: renderPayments, lessons: renderLessons };
+const RENDERERS = { home: renderHome, payments: renderPayments, lessons: renderLessons, more: renderMore };
 
-/** Экраны, которых ещё нет (подшаги 5б–5г), показывают только заголовок. */
 export function renderTab(id, ctx) {
   if (RENDERERS[id]) return RENDERERS[id](ctx);
   const tab = TABS.find((t) => t.id === id);

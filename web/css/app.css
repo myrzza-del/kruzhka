@@ -362,3 +362,9 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .week__day.has-lesson::after { bottom: 4px; }
 .field--error .sched .field__input { border-color: #8a919c; box-shadow: none; }
 .field--error .sched .field__input.is-invalid { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+
+/* ---- Подшаг 5г: Ещё ---- */
+.block__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.block__head .block__title { margin: 0; }
+.choice--column { flex-direction: column; }
+.choice--column .check { width: 100%; }

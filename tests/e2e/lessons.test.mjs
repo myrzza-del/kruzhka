@@ -287,7 +287,7 @@ describe('кружки', () => {
       const confirm = page.locator('dialog[open]').last();
       assert.equal(await text(confirm.locator('h2')), 'Отправить «Шахматы» в архив?');
       assert.equal(await text(confirm.locator('.sheet__text')),
-        'Будут удалены 2 платежа на сумму 8 000 ₽ — неоплаченные, со сроком сегодня и позже. Просроченные и оплаченные останутся.');
+        'Будут удалены 2 платежа на сумму 8 000 ₽. Удаляются неоплаченные платежи со сроком сегодня и позже; просроченные и оплаченные останутся.');
       await confirm.getByRole('button', { name: 'В архив' }).click();
       assert.equal(await text(page.locator('.toast')), 'Кружок в архиве');
       assert.equal(await page.getByText('Кружков пока нет. Добавьте кнопкой «+ Кружок».').count(), 1);
@@ -358,5 +358,18 @@ test('точка «есть занятия» не наезжает на числ
       return dotTop - num.bottom;
     });
     assert.ok(gap >= 0, `точка ниже числа (зазор ${gap} px)`);
+  });
+});
+
+test('подтверждение архивирования: «Будет удалён 1 платёж» в единственном числе', async () => {
+  await withApp({ time: '2026-12-20T07:00:00Z' }, async ({ page }) => {
+    await addChild(page);
+    await openLessons(page);
+    // Пакет со стартом 25 декабря: один будущий неоплаченный платёж.
+    await createClubViaForm(page, { title: 'Пакетный', type: 'package', price: '3 200', packageSize: 8, start: '2026-12-25', days: [[5, '10:00']] });
+    await page.locator('[data-role=clubs] .row', { hasText: 'Пакетный' }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'В архив' }).click();
+    assert.equal(await text(page.locator('dialog[open]').last().locator('.sheet__text')),
+      'Будет удалён 1 платёж на сумму 3 200 ₽. Удаляются неоплаченные платежи со сроком сегодня и позже; просроченные и оплаченные останутся.');
   });
 });
