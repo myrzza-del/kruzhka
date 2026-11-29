@@ -39,6 +39,19 @@ export async function startServer() {
   return { url: `http://127.0.0.1:${port}/`, close: () => new Promise((r) => server.close(r)) };
 }
 
+/**
+ * Состояние «первый запуск пройден»: пустые данные с onboarded = true. Кладётся в
+ * localStorage до загрузки страницы, только если данных ещё нет.
+ */
+export async function seedOnboarded(context, settings = {}) {
+  const { emptyState } = await import('../../web/js/data/schema.js');
+  const state = emptyState('2026-01-01T00:00:00.000Z');
+  Object.assign(state.settings, { onboarded: true }, settings);
+  await context.addInitScript((json) => {
+    if (localStorage.getItem('kruzhka:data') === null) localStorage.setItem('kruzhka:data', json);
+  }, JSON.stringify(state));
+}
+
 export async function launchBrowser() {
   return chromium.launch();
 }
@@ -46,9 +59,11 @@ export async function launchBrowser() {
 /**
  * Новая страница с записью: внешние запросы, ошибки консоли, ошибки страницы, нарушения CSP.
  */
-export async function openApp(browser, baseUrl, { width = 390, height = 844 } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'ru-RU' });
+export async function openApp(browser, baseUrl, { width = 390, height = 844, onboarded = true, timezoneId = 'Europe/Moscow', time = null } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'ru-RU', timezoneId });
+  if (onboarded) await seedOnboarded(context);
   const page = await context.newPage();
+  if (time) await page.clock.setFixedTime(new Date(time));
   // external — любые попытки внешних запросов; externalResponses — внешние запросы, на которые
   // пришёл ответ; blockedByCsp — попытки, которые браузер остановил политикой CSP.
   const log = { external: [], externalResponses: [], blockedByCsp: [], consoleErrors: [], pageErrors: [] };
@@ -79,7 +94,7 @@ export async function openApp(browser, baseUrl, { width = 390, height = 844 } = 
   });
 
   await page.goto(baseUrl);
-  await page.locator('.tabbar').waitFor();
+  await page.locator(onboarded ? '.tabbar' : '.welcome').waitFor();
   const cspViolations = () => page.evaluate(() => window.__csp);
   return { context, page, log, cspViolations };
 }
@@ -88,9 +103,12 @@ export async function openApp(browser, baseUrl, { width = 390, height = 844 } = 
 export async function smallTapTargets(page) {
   return page.evaluate(() => {
     const sel = 'button, a[href], input, select, textarea, summary, [role="button"], [tabindex]:not([tabindex="-1"])';
+    // Флажок и переключатель внутри подписи нажимаются вместе с подписью:
+    // зона нажатия — вся подпись.
+    const target = (el) => (el.matches('input[type=checkbox], input[type=radio]') && el.closest('label')) || el;
     return [...document.querySelectorAll(sel)]
       .filter((el) => el.offsetParent !== null || el.getClientRects().length > 0)
-      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .map((el) => ({ el, r: target(el).getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44))
       .map(({ el, r }) => `${el.tagName.toLowerCase()} «${el.textContent.trim().slice(0, 30)}» ${Math.round(r.width)}×${Math.round(r.height)}`);
   });

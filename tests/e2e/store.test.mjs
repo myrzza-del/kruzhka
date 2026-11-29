@@ -2,7 +2,7 @@
 
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, openApp, startServer } from './helpers.mjs';
+import { launchBrowser, openApp, seedOnboarded, startServer } from './helpers.mjs';
 
 let server;
 let browser;
@@ -64,7 +64,9 @@ test('данные сохраняются в localStorage и переживаю�
 test('повреждённые данные: понятное сообщение, копия отложена, приложение работает', async () => {
   await withApp(async ({ page, log }) => {
     await page.evaluate(() => localStorage.setItem('kruzhka:data', '{"schemaVersion":1,"children":"<script>'));
-    await reload(page);
+    await page.reload();
+    // Данные пустые, значит, первый запуск начинается заново.
+    await page.locator('.welcome').waitFor();
     assert.equal(await page.locator('.toast').textContent(),
       'Не удалось прочитать сохранённые данные. Они отложены отдельно, приложение открыто пустым.');
     assert.ok(log.consoleErrors.some((t) => t.includes('Повреждённые данные')), 'ошибка записана в журнал');
@@ -74,7 +76,8 @@ test('повреждённые данные: понятное сообщение
     });
     assert.equal(state.corrupt, '{"schemaVersion":1,"children":"<script>');
     assert.equal(state.children, 0);
-    // Меню работает.
+    // Приложение работает: можно пройти первый запуск и попасть в меню.
+    await page.getByRole('button', { name: 'Пропустить' }).click();
     await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
     assert.equal(await page.locator('h1').textContent(), 'Оплаты');
   });
@@ -82,6 +85,7 @@ test('повреждённые данные: понятное сообщение
 
 test('дата «сегодня» берётся по часам устройства (пояс Владивостока)', async () => {
   const context = await browser.newContext({ timezoneId: 'Asia/Vladivostok' });
+  await seedOnboarded(context);
   try {
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date('2026-11-29T15:30:00Z')); // во Владивостоке уже 30-е, 01:30

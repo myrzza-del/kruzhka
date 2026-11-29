@@ -2,7 +2,7 @@
 
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, startServer } from './helpers.mjs';
+import { launchBrowser, seedOnboarded, startServer } from './helpers.mjs';
 
 let server;
 let browser;
@@ -35,6 +35,7 @@ const call = (page, fn, arg) => page.evaluate(fn, arg);
 
 test('К2, К4, К5, К8 в браузере: перезапуски, автоплатежи, напоминания перепланируются', async () => {
   const context = await browser.newContext({ timezoneId: 'Europe/Moscow', locale: 'ru-RU' });
+  await seedOnboarded(context);
   try {
     // 10 ноября 2026, 10:00 по Москве.
     let { page, errors } = await openAt(context, '2026-11-10T07:00:00Z');

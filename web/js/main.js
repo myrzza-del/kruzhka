@@ -1,14 +1,17 @@
-// Точка входа: каркас, нижнее меню, кнопка «Назад».
+// Точка входа: загрузка данных, первый запуск, нижнее меню, кнопка «Назад».
 
+import { createBackground } from './app/background.js';
+import { createContext } from './app/context.js';
 import { backAction, HOME_TAB } from './core/back.js';
 import { installGlobalHandlers, reportError, setErrorNotifier } from './core/errors.js';
-import { createBackground } from './app/background.js';
 import { initStore, setBackground } from './data/index.js';
 import { getPlatform } from './platform/index.js';
+import { openChildForm } from './screens/childForm.js';
+import { renderOnboarding } from './screens/onboarding.js';
+import { renderTab, TABS } from './screens/tabs.js';
 import { h, replaceChildren } from './ui/dom.js';
 import { closeTopLayer, layerCount, setEscapeHandler } from './ui/layers.js';
 import { mountToast, showToast } from './ui/toast.js';
-import { renderTab, TABS } from './screens/tabs.js';
 
 const state = { tab: HOME_TAB };
 
@@ -27,6 +30,7 @@ async function start() {
   const background = createBackground({ store, platform });
   setBackground(background);
   background.start();
+  const ctx = createContext({ store, platform, background });
 
   const main = h('main', { class: 'app__main', id: 'main', tabindex: '-1' });
   const navButtons = new Map();
@@ -43,14 +47,25 @@ async function start() {
     }),
   );
 
+  /** Перерисовка текущей вкладки с сохранением фокуса (по data-key) и прокрутки. */
+  function render() {
+    const key = document.activeElement?.closest?.('#main [data-key]')?.dataset.key;
+    const scroll = window.scrollY;
+    replaceChildren(main, renderTab(state.tab, ctx));
+    if (key) main.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+    window.scrollTo(0, scroll);
+  }
+
   function showTab(id) {
     state.tab = id;
     for (const [tabId, btn] of navButtons) {
       if (tabId === id) btn.setAttribute('aria-current', 'page');
       else btn.removeAttribute('aria-current');
     }
-    replaceChildren(main, renderTab(id));
+    replaceChildren(main, renderTab(id, ctx));
+    window.scrollTo(0, 0);
   }
+  ctx.openTab = showTab;
 
   function onBack() {
     const action = backAction({ layers: layerCount(), tab: state.tab });
@@ -59,10 +74,28 @@ async function start() {
     else platform.exitApp();
   }
 
-  replaceChildren(root, main, nav);
+  function showApp() {
+    replaceChildren(root, main, nav);
+    showTab(HOME_TAB);
+  }
+
   setEscapeHandler(onBack);
   platform.onBack(onBack);
-  showTab(HOME_TAB);
+  store.subscribe(() => {
+    if (main.isConnected) render();
+  });
+  platform.onResume(() => {
+    if (main.isConnected) render();
+  });
+
+  if (store.settings().onboarded) {
+    showApp();
+  } else {
+    replaceChildren(root, renderOnboarding(ctx, (next) => {
+      showApp();
+      if (next === 'child') openChildForm(ctx);
+    }));
+  }
 }
 
 installGlobalHandlers();
