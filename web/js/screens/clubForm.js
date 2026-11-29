@@ -1,0 +1,153 @@
+// Форма кружка (раздел 8): ребёнок, название, учреждение, тип оплаты (после создания
+// не меняется), цена, день оплаты 1–28 (абонемент), занятий в пакете 1–99 (пакет),
+// дата начала, график с временем для каждого выбранного дня.
+
+import { isDateString, isTimeString } from '../core/dates.js';
+import { formatMoney, MAX_AMOUNT, parseMoney } from '../core/money.js';
+import { createClub, ensureClubPayments, updateClub } from '../domain/actions.js';
+import { isActive } from '../domain/clubs.js';
+import { PAY_TYPE_LABELS, WEEKDAY_FULL } from '../domain/labels.js';
+import { h } from '../ui/dom.js';
+import { makeForm, radioField, selectField, textField } from '../ui/form.js';
+import { openSheet } from '../ui/layers.js';
+import { showToast } from '../ui/toast.js';
+import { openChildForm } from './childForm.js';
+
+const len = (s) => [...s.trim()].length;
+const intIn = (s, min, max) => /^\d{1,2}$/.test(s.trim()) && Number(s) >= min && Number(s) <= max;
+
+export function validateClub(v) {
+  const errors = {};
+  if (!v.childId) errors.childId = 'Выберите ребёнка';
+  if (len(v.title) === 0) errors.title = 'Введите название';
+  else if (len(v.title) > 60) errors.title = 'Не длиннее 60 символов';
+  if (v.price.trim() === '') errors.price = 'Введите цену, например 4 000';
+  else {
+    const kop = parseMoney(v.price);
+    if (kop === null) errors.price = `Цена числом, например 4 000 или 350,50; не больше ${formatMoney(MAX_AMOUNT)}`;
+    else if (kop <= 0) errors.price = 'Цена должна быть больше нуля';
+  }
+  if (v.payType === 'month' && !intIn(v.payDay, 1, 28)) errors.payDay = 'День оплаты от 1 до 28';
+  if (v.payType === 'package' && !intIn(v.packageSize, 1, 99)) errors.packageSize = 'Занятий в пакете от 1 до 99';
+  if (!isDateString(v.startDate)) errors.startDate = 'Укажите дату начала';
+  if (v.schedule.length === 0) errors.schedule = 'Выберите хотя бы один день';
+  else if (v.schedule.some((s) => !isTimeString(s.time))) errors.schedule = 'Укажите время для каждого выбранного дня';
+  return errors;
+}
+
+/** Поле графика: семь дней, у выбранного — время. */
+function scheduleField(initial = []) {
+  const byDay = new Map(initial.map((s) => [s.weekday, s.time]));
+  const error = h('p', { class: 'field__error', id: 'schedule-error', hidden: true });
+  const rows = WEEKDAY_FULL.map((name, i) => {
+    const weekday = i + 1;
+    const check = h('input', { type: 'checkbox', id: `day-${weekday}`, checked: byDay.has(weekday) });
+    const time = h('input', {
+      type: 'time', class: 'field__input sched__time', id: `time-${weekday}`, value: byDay.get(weekday) ?? '',
+      'aria-label': `Время, ${name.toLowerCase()}`,
+    });
+    const sync = () => { time.hidden = !check.checked; };
+    check.addEventListener('change', () => {
+      sync();
+      if (check.checked && !time.value) time.focus();
+    });
+    sync();
+    return { weekday, check, time, el: h('div', { class: 'sched__row' }, h('label', { class: 'check sched__day', for: `day-${weekday}` }, check, h('span', {}, name)), time) };
+  });
+  const group = h('div', { class: 'sched', role: 'group', 'aria-labelledby': 'schedule-label' }, rows.map((r) => r.el));
+  const el = h('div', { class: 'field' }, h('p', { class: 'field__label', id: 'schedule-label', text: 'График' }), group, error);
+  return {
+    el,
+    value: () => rows.filter((r) => r.check.checked).map((r) => ({ weekday: r.weekday, time: r.time.value })),
+    setError(msg) {
+      el.classList.toggle('field--error', !!msg);
+      // Красная рамка — только у выбранных дней без времени.
+      for (const r of rows) {
+        const bad = !!msg && r.check.checked && !isTimeString(r.time.value);
+        r.time.classList.toggle('is-invalid', bad);
+        if (bad) r.time.setAttribute('aria-invalid', 'true');
+        else r.time.removeAttribute('aria-invalid');
+      }
+      error.hidden = !msg;
+      error.textContent = msg ?? '';
+      if (msg) group.setAttribute('aria-describedby', 'schedule-error');
+      else group.removeAttribute('aria-describedby');
+    },
+    focus() {
+      const missing = rows.find((r) => r.check.checked && !isTimeString(r.time.value));
+      (missing ? missing.time : rows[0].check).focus();
+    },
+  };
+}
+
+export function openClubForm(ctx, club = null) {
+  const today = ctx.today();
+  const children = ctx.store.all('children').filter((c) => isActive(c) || c.id === club?.childId);
+  if (children.length === 0) {
+    showToast('Сначала добавьте ребёнка');
+    openChildForm(ctx);
+    return null;
+  }
+  const institutions = ctx.store.all('institutions');
+  const fields = {
+    childId: selectField({
+      label: 'Ребёнок', name: 'childId', value: club?.childId ?? (children.length === 1 ? children[0].id : ''),
+      options: [{ value: '', label: 'Выберите' }, ...children.map((c) => ({ value: c.id, label: c.name }))],
+    }),
+    title: textField({ label: 'Название', name: 'title', value: club?.title ?? '' }),
+    institutionId: selectField({
+      label: 'Учреждение', name: 'institutionId', value: club?.institutionId ?? '',
+      options: [{ value: '', label: 'Не выбрано' }, ...institutions.map((i) => ({ value: i.id, label: i.name }))],
+    }),
+    payType: radioField({
+      label: 'Оплата', name: 'payType', value: club?.payType ?? 'month',
+      options: Object.entries(PAY_TYPE_LABELS).map(([value, label]) => ({ value, label })),
+    }),
+    price: textField({
+      label: 'Цена, ₽', name: 'price', inputmode: 'decimal',
+      value: club ? formatMoney(club.price).replace(/ ₽$/, '').replace(/ /g, ' ') : '',
+      hint: 'За месяц или за пакет',
+    }),
+    payDay: textField({ label: 'День оплаты', name: 'payDay', inputmode: 'numeric', value: club?.payDay ? String(club.payDay) : '', hint: 'Число месяца от 1 до 28' }),
+    packageSize: textField({ label: 'Занятий в пакете', name: 'packageSize', inputmode: 'numeric', value: club?.packageSize ? String(club.packageSize) : '', hint: 'От 1 до 99' }),
+    startDate: textField({ label: 'Дата начала', name: 'startDate', type: 'date', value: club?.startDate ?? today }),
+    schedule: scheduleField(club?.schedule),
+  };
+  if (club) {
+    fields.childId.input.disabled = true;
+    for (const input of fields.payType.el.querySelectorAll('input')) input.disabled = true;
+  }
+  const syncType = () => {
+    const type = fields.payType.value();
+    fields.payDay.el.hidden = type !== 'month';
+    fields.packageSize.el.hidden = type !== 'package';
+  };
+  fields.payType.el.addEventListener('change', syncType);
+  syncType();
+
+  return openSheet({
+    title: club ? 'Кружок' : 'Новый кружок',
+    content: (layer) => makeForm({
+      fields,
+      extra: club ? h('p', { class: 'form__note', text: 'Тип оплаты и ребёнка после создания изменить нельзя.' }) : null,
+      validate: validateClub,
+      onSubmit: async (v) => {
+        const data = {
+          title: v.title.trim(),
+          institutionId: v.institutionId || null,
+          price: parseMoney(v.price),
+          payDay: v.payType === 'month' ? Number(v.payDay) : null,
+          packageSize: v.payType === 'package' ? Number(v.packageSize) : null,
+          startDate: v.startDate,
+          schedule: v.schedule,
+        };
+        const ok = await ctx.act((tx) => {
+          if (!club) return createClub(tx, { ...data, childId: v.childId, payType: v.payType }, today);
+          updateClub(tx, club.id, data);
+          return ensureClubPayments(tx, club.id, today);
+        }, club ? 'Сохранено' : 'Кружок добавлен');
+        if (ok) layer.close();
+      },
+    }),
+  });
+}

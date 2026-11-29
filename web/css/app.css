@@ -309,3 +309,56 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .badge--overdue { background: #fbe4e2; color: #8f1d17; }
 
 .btn--danger-text { color: var(--danger); }
+
+/* ---- Подшаг 5в: Занятия ---- */
+.week { display: grid; gap: 8px; margin: 8px 0 4px; }
+.week__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.week__nav { min-width: 48px; font-size: 1.5rem; line-height: 1; padding: 0; }
+.week__title { margin: 0; font-weight: 600; text-align: center; }
+.week__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.week__day {
+  min-height: 56px;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+  gap: 0;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  position: relative;
+}
+.week__wd { font-size: 0.8125rem; color: var(--muted); }
+.week__num { font-weight: 700; }
+.week__day.is-today { border-color: var(--primary); border-width: 2px; }
+.week__day.has-lesson::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.week__day.is-on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+.week__day.is-on .week__wd { color: var(--primary-text); }
+.week__day.is-on.has-lesson::after { background: var(--primary-text); }
+
+.row__note { margin: 0; width: 100%; color: var(--muted); font-size: 0.9375rem; }
+.row__balance { margin: 0; font-weight: 700; white-space: nowrap; display: block; }
+.row__balance.is-unpaid { color: var(--danger); }
+
+.sched { display: grid; gap: 8px; }
+.sched__row { display: grid; grid-template-columns: minmax(0, 1fr) 8.5em; gap: 8px; align-items: center; }
+.sched__day { width: auto; }
+.sched__time { min-width: 0; }
+.field--error .sched { border: 1px solid var(--danger); border-radius: 10px; padding: 6px; }
+
+/* Исправления по скриншотам 5в */
+.week__day { min-height: 60px; padding: 4px 0 12px; }
+.week__day.has-lesson::after { bottom: 4px; }
+.field--error .sched .field__input { border-color: #8a919c; box-shadow: none; }
+.field--error .sched .field__input.is-invalid { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }

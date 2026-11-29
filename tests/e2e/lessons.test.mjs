@@ -1,0 +1,362 @@
+// Подшаг 5в: Занятия — в настоящем Chromium. Четверг 26 ноября 2026, 10:00 по Москве.
+// Кружки создаются через форму на экране, отметки — через полосу недели.
+
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { hasHorizontalScroll, launchBrowser, openApp, smallTapTargets, startServer, WIDTHS } from './helpers.mjs';
+
+const THU_10_00 = '2026-11-26T07:00:00Z';
+const XSS = '<img src=x onerror="window.__xss=1">';
+
+let server;
+let browser;
+before(async () => {
+  server = await startServer();
+  browser = await launchBrowser();
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+async function withApp(opts, fn) {
+  const app = await openApp(browser, server.url, { time: THU_10_00, ...opts });
+  try {
+    await fn(app);
+  } finally {
+    await app.context.close();
+  }
+}
+
+async function assertClean({ page, log, cspViolations }) {
+  assert.deepEqual(log.external, [], 'внешние запросы');
+  assert.deepEqual(log.consoleErrors, [], 'ошибки в консоли');
+  assert.deepEqual(log.pageErrors, [], 'ошибки страницы');
+  assert.deepEqual(await cspViolations(), [], 'нарушения CSP');
+  assert.equal(await page.evaluate(() => window.__xss ?? 0), 0, 'вредный код не выполнился');
+}
+
+const plain = (s) => s.replace(/ /g, ' ').trim();
+const text = async (loc) => plain(await loc.textContent());
+
+async function addChild(page, name = 'Маша') {
+  await page.evaluate(async (name) => {
+    const { getStore } = await import('./js/data/index.js');
+    await getStore().transact((tx) => tx.create('children', { name, kind: 'school' }));
+  }, name);
+}
+
+async function openLessons(page) {
+  await page.getByRole('button', { name: 'Занятия', exact: true }).click();
+  await page.locator('[data-screen=lessons]').waitFor();
+}
+
+const DAY = { 1: 'Понедельник', 2: 'Вторник', 3: 'Среда', 4: 'Четверг', 5: 'Пятница', 6: 'Суббота', 7: 'Воскресенье' };
+
+/** Заполняет и сохраняет форму кружка. */
+async function createClubViaForm(page, { title, type = 'month', price, payDay, packageSize, start, days }) {
+  await page.getByRole('button', { name: '+ Кружок' }).click();
+  const form = page.locator('dialog[open]');
+  await form.getByLabel('Название').fill(title);
+  if (type === 'package') await form.getByText('Пакет занятий', { exact: true }).click();
+  await form.getByLabel('Цена, ₽').fill(price);
+  if (payDay) await form.getByLabel('День оплаты').fill(String(payDay));
+  if (packageSize) await form.getByLabel('Занятий в пакете').fill(String(packageSize));
+  await form.getByLabel('Дата начала').fill(start);
+  for (const [wd, time] of days) {
+    await form.getByLabel(DAY[wd], { exact: true }).check();
+    await form.getByLabel(`Время, ${DAY[wd].toLowerCase()}`).fill(time);
+  }
+  await form.getByRole('button', { name: 'Сохранить' }).click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+}
+
+const balanceOf = (page, title) => text(page.locator('[data-role=clubs] .row', { hasText: title }).locator('[data-role=balance]'));
+const weekTitle = (page) => text(page.locator('[data-role=week-title]'));
+
+async function goToDay(page, date) {
+  // Листаем недели, пока нужная дата не появится в полосе.
+  for (let i = 0; i < 10 && (await page.locator(`.week__day[data-date="${date}"]`).count()) === 0; i++) {
+    const shown = await page.locator('.week__day').first().getAttribute('data-date');
+    await page.getByRole('button', { name: date < shown ? 'Предыдущая неделя' : 'Следующая неделя' }).click();
+  }
+  await page.locator(`.week__day[data-date="${date}"]`).click();
+}
+
+const mark = (page, club, label) => page.locator('[data-role=day-lessons]').getByRole('button', { name: `${label}: ${club}`, exact: true });
+
+async function clubPayments(page, title) {
+  return page.evaluate(async (title) => {
+    const { getStore } = await import('./js/data/index.js');
+    const s = getStore();
+    const club = s.all('clubs').find((c) => c.title === title);
+    return s.all('payments').filter((p) => p.clubId === club.id).map((p) => ({ month: p.clubMonth, due: p.dueDate, amount: p.amount, paid: p.paidDate, edited: p.amountEdited })).sort((a, b) => a.due.localeCompare(b.due));
+  }, title);
+}
+
+describe('неделя и отметки', () => {
+  test('К2 через экран: «Шахматы» — 8 из 8, два «Был» в начале ноября → «осталось 6 из 8»', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      assert.equal(await weekTitle(page), '23–29 ноября');
+      assert.equal(await text(page.locator('[data-role=day-title]')), 'Сегодня, 26 ноября');
+      await createClubViaForm(page, { title: 'Шахматы', price: '4 000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+      assert.equal(await text(page.locator('.toast')), 'Кружок добавлен');
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 8 из 8');
+      assert.equal(await text(page.locator('[data-role=clubs] .row__meta')), 'Маша · Вт, Чт · 17:00');
+
+      // Дни с занятиями отмечены в полосе, сегодня выделено.
+      const hasLesson = await page.locator('.week__day.has-lesson').evaluateAll((els) => els.map((e) => e.dataset.date));
+      assert.deepEqual(hasLesson, ['2026-11-24', '2026-11-26']);
+      assert.equal(await page.locator('.week__day.is-today').getAttribute('data-date'), '2026-11-26');
+
+      await goToDay(page, '2026-11-03');
+      assert.equal(await weekTitle(page), '2–8 ноября');
+      assert.equal(await text(page.locator('[data-role=day-title]')), 'Вторник, 3 ноября');
+      await mark(page, 'Шахматы', 'Был').click();
+      assert.equal(await mark(page, 'Шахматы', 'Был').getAttribute('aria-pressed'), 'true');
+      await goToDay(page, '2026-11-05');
+      await mark(page, 'Шахматы', 'Был').click();
+      await goToDay(page, '2026-11-10');
+      await mark(page, 'Шахматы', 'Не был').click();
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 6 из 8', '«Не был» не вычитается');
+
+      // Повторное нажатие снимает отметку.
+      await goToDay(page, '2026-11-05');
+      await mark(page, 'Шахматы', 'Был').click();
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 7 из 8');
+      await mark(page, 'Шахматы', 'Был').click();
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 6 из 8');
+
+      // Неделя до начала кружка — занятий нет.
+      await goToDay(page, '2026-10-27');
+      assert.equal(await page.getByText('В этот день занятий нет').count(), 1);
+      await assertClean(app);
+    });
+  });
+
+  test('будущие дни отмечать нельзя', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await createClubViaForm(page, { title: 'Шахматы', price: '4000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+      await goToDay(page, '2026-12-01');
+      assert.equal(await page.locator('[data-role=day-lessons] .row__title').textContent(), 'Шахматы');
+      assert.equal(await page.locator('[data-role=day-lessons] button').count(), 0);
+      assert.equal(await page.getByText('Отметить можно в день занятия').count(), 1);
+      await goToDay(page, '2026-11-26');
+      assert.equal(await mark(page, 'Шахматы', 'Был').count(), 1, 'сегодня — можно');
+      await assertClean(app);
+    });
+  });
+});
+
+describe('кружки', () => {
+  test('К3 через экран: пакет 8 за 3 200 ₽ — «пакет не оплачен», оплата, три «Был» → «осталось 5 из 8»; «+ Пакет»', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await createClubViaForm(page, { title: 'Рисование', type: 'package', price: '3 200', packageSize: 8, start: '2026-11-02', days: [[1, '16:00'], [3, '16:00']] });
+      assert.equal(await balanceOf(page, 'Рисование'), 'пакет не оплачен');
+      const pays = await clubPayments(page, 'Рисование');
+      assert.deepEqual(pays.map((p) => [p.due, p.amount]), [['2026-11-02', 320000]]);
+
+      // Оплата пакета — через Оплаты.
+      await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
+      await page.locator('.row', { hasText: 'Рисование' }).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Отметить оплаченным' }).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Отметить оплаченным' }).click();
+      await openLessons(page);
+      assert.equal(await balanceOf(page, 'Рисование'), 'осталось 8 из 8');
+      for (const d of ['2026-11-02', '2026-11-04', '2026-11-09']) {
+        await goToDay(page, d);
+        await mark(page, 'Рисование', 'Был').click();
+      }
+      assert.equal(await balanceOf(page, 'Рисование'), 'осталось 5 из 8');
+
+      await page.locator('[data-role=clubs] .row', { hasText: 'Рисование' }).click();
+      assert.equal(await text(page.locator('dialog[open] [data-role=club-balance]')), 'осталось 5 из 8');
+      await page.locator('dialog[open]').getByRole('button', { name: '+ Пакет' }).click();
+      assert.equal(await text(page.locator('.toast')), 'Пакет добавлен в оплаты');
+      assert.deepEqual((await clubPayments(page, 'Рисование')).map((p) => [p.due, p.paid]), [['2026-11-02', '2026-11-26'], ['2026-11-26', null]]);
+      assert.equal(await balanceOf(page, 'Рисование'), 'осталось 5 из 8', 'неоплаченный пакет не добавляет занятий');
+      await assertClean(app);
+    });
+  });
+
+  test('К4 через экран: без дублей после перезапусков; смена цены не трогает ручную сумму', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await createClubViaForm(page, { title: 'Шахматы', price: '4 000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+      for (let i = 0; i < 3; i++) {
+        await page.reload();
+        await page.locator('.tabbar').waitFor();
+      }
+      assert.deepEqual((await clubPayments(page, 'Шахматы')).map((p) => p.month), ['2026-11', '2026-12', '2027-01']);
+
+      // Ручная сумма декабря через форму платежа.
+      await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
+      await page.locator('details.later summary').click().catch(() => {});
+      await page.locator('.row', { hasText: 'Шахматы' }).nth(1).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
+      await page.locator('dialog[open]').getByLabel('Сумма, ₽').fill('3 500');
+      await page.locator('dialog[open]').getByRole('button', { name: 'Сохранить' }).click();
+
+      // Новая цена кружка.
+      await openLessons(page);
+      await page.locator('[data-role=clubs] .row', { hasText: 'Шахматы' }).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
+      const form = page.locator('dialog[open]');
+      assert.equal(await form.getByLabel('Абонемент на месяц').isDisabled(), true, 'тип оплаты не меняется');
+      assert.equal(await form.getByLabel('Ребёнок').isDisabled(), true);
+      await form.getByLabel('Цена, ₽').fill('4 500');
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      assert.deepEqual((await clubPayments(page, 'Шахматы')).map((p) => [p.month, p.amount, p.edited]),
+        [['2026-11', 450000, false], ['2026-12', 350000, true], ['2027-01', 450000, false]]);
+      await assertClean(app);
+    });
+  });
+
+  test('К5 через экран: старт 20 ноября, день оплаты 5-е — первый срок 20 ноября', async () => {
+    await withApp({ time: '2026-11-10T07:00:00Z' }, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await createClubViaForm(page, { title: 'Плавание', price: '2 000', payDay: 5, start: '2026-11-20', days: [[5, '10:00']] });
+      assert.deepEqual((await clubPayments(page, 'Плавание')).map((p) => p.due), ['2026-11-20', '2026-12-05', '2027-01-05']);
+      await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
+      assert.equal(await text(page.locator('.row', { hasText: 'Плавание' }).first().locator('[data-role=due]')), 'осталось 10 дней');
+      await assertClean(app);
+    });
+  });
+
+  test('форма кружка: ошибки после попытки сохранить, переключение типа оплаты, вредное название — текстом', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await page.getByRole('button', { name: '+ Кружок' }).click();
+      const form = page.locator('dialog[open]');
+      assert.equal(await form.locator('.field__error:visible').count(), 0);
+      assert.equal(await form.getByLabel('День оплаты').isVisible(), true);
+      assert.equal(await form.getByLabel('Занятий в пакете').isVisible(), false);
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      assert.deepEqual((await form.locator('.field__error:visible').allTextContents()).map(plain),
+        ['Введите название', 'Введите цену, например 4 000', 'День оплаты от 1 до 28', 'Выберите хотя бы один день']);
+
+      await form.getByLabel('Название').fill(XSS);
+      await form.getByLabel('Цена, ₽').fill('1500');
+      await form.getByLabel('День оплаты').fill('29');
+      await form.getByLabel('Среда', { exact: true }).check();
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      assert.deepEqual((await form.locator('.field__error:visible').allTextContents()).map(plain),
+        ['День оплаты от 1 до 28', 'Укажите время для каждого выбранного дня']);
+
+      await form.getByText('Пакет занятий', { exact: true }).click();
+      assert.equal(await form.getByLabel('День оплаты').isVisible(), false);
+      assert.equal(await form.getByLabel('Занятий в пакете').isVisible(), true);
+      await form.getByLabel('Занятий в пакете').fill('100');
+      await form.getByLabel('Время, среда').fill('18:30');
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      assert.deepEqual((await form.locator('.field__error:visible').allTextContents()).map(plain), ['Занятий в пакете от 1 до 99']);
+      await form.getByLabel('Занятий в пакете').fill('4');
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      assert.equal(await text(page.locator('.toast')), 'Кружок добавлен');
+      const row = page.locator('[data-role=clubs] .row').first();
+      assert.equal(await text(row.locator('.row__title')), XSS);
+      assert.equal(await row.locator('img').count(), 0);
+      assert.equal(await text(row.locator('.row__meta')), 'Маша · Ср · 18:30');
+      await assertClean(app);
+    });
+  });
+
+  test('архивирование: подтверждение с числом и суммой; удаляются будущие неоплаченные; кружок уходит из расписания', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await createClubViaForm(page, { title: 'Шахматы', price: '4 000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+      await page.locator('[data-role=clubs] .row', { hasText: 'Шахматы' }).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'В архив' }).click();
+      const confirm = page.locator('dialog[open]').last();
+      assert.equal(await text(confirm.locator('h2')), 'Отправить «Шахматы» в архив?');
+      assert.equal(await text(confirm.locator('.sheet__text')),
+        'Будут удалены 2 платежа на сумму 8 000 ₽ — неоплаченные, со сроком сегодня и позже. Просроченные и оплаченные останутся.');
+      await confirm.getByRole('button', { name: 'В архив' }).click();
+      assert.equal(await text(page.locator('.toast')), 'Кружок в архиве');
+      assert.equal(await page.getByText('Кружков пока нет. Добавьте кнопкой «+ Кружок».').count(), 1);
+      assert.equal(await text(page.locator('details.later summary')), 'Архив (1)');
+      assert.deepEqual((await clubPayments(page, 'Шахматы')).map((p) => p.month), ['2026-11'], 'просроченный ноябрь остался');
+      assert.equal(await page.locator('[data-role=day-lessons]').count(), 0, 'в расписании дня его нет');
+      await page.getByRole('button', { name: 'Главная', exact: true }).click();
+      assert.equal(await page.getByText('Сегодня занятий нет').count(), 1);
+      await assertClean(app);
+    });
+  });
+});
+
+for (const width of WIDTHS) {
+  test(`ширина ${width} px: неделя, кружки, окно, форма, подтверждение — элементы ≥ 44 px, без горизонтальной прокрутки`, async () => {
+    await withApp({ width, height: 800 }, async (app) => {
+      const { page } = app;
+      await addChild(page, 'Александра-Виктория');
+      await openLessons(page);
+      await createClubViaForm(page, { title: 'Шахматы и шашки для начинающих', price: '4 000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+      await createClubViaForm(page, { title: 'Рисование', type: 'package', price: '3 200', packageSize: 8, start: '2026-11-02', days: [[1, '16:00'], [4, '18:30']] });
+      const check = async (where) => {
+        assert.deepEqual(await smallTapTargets(page), [], where);
+        assert.equal(await hasHorizontalScroll(page), false, where);
+      };
+      await check('экран');
+      await page.locator('[data-role=clubs] .row').first().click();
+      await check('окно кружка');
+      await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
+      await check('форма');
+      await page.keyboard.press('Escape');
+      await page.locator('[data-role=clubs] .row').first().click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'В архив' }).click();
+      await check('подтверждение');
+      await assertClean(app);
+    });
+  });
+}
+
+test('ошибка графика подсвечивает только дни без времени', async () => {
+  await withApp({}, async ({ page }) => {
+    await addChild(page);
+    await openLessons(page);
+    await page.getByRole('button', { name: '+ Кружок' }).click();
+    const form = page.locator('dialog[open]');
+    await form.getByLabel('Вторник', { exact: true }).check();
+    await form.getByLabel('Время, вторник').fill('17:00');
+    await form.getByLabel('Четверг', { exact: true }).check();
+    await form.getByRole('button', { name: 'Сохранить' }).click();
+    assert.equal(await form.getByLabel('Время, четверг').getAttribute('aria-invalid'), 'true');
+    assert.equal(await form.getByLabel('Время, вторник').getAttribute('aria-invalid'), null);
+    const red = 'rgb(179, 38, 30)';
+    assert.equal(await form.getByLabel('Время, четверг').evaluate((el) => getComputedStyle(el).borderColor), red);
+    assert.notEqual(await form.getByLabel('Время, вторник').evaluate((el) => getComputedStyle(el).borderColor), red);
+  });
+});
+
+test('точка «есть занятия» не наезжает на число дня', async () => {
+  await withApp({}, async ({ page }) => {
+    await addChild(page);
+    await openLessons(page);
+    await createClubViaForm(page, { title: 'Шахматы', price: '4000', payDay: 5, start: '2026-11-03', days: [[2, '17:00']] });
+    const gap = await page.locator('.week__day[data-date="2026-11-24"]').evaluate((el) => {
+      const num = el.querySelector('.week__num').getBoundingClientRect();
+      const dot = getComputedStyle(el, '::after');
+      const box = el.getBoundingClientRect();
+      const dotTop = box.bottom - parseFloat(dot.bottom) - parseFloat(dot.height);
+      return dotTop - num.bottom;
+    });
+    assert.ok(gap >= 0, `точка ниже числа (зазор ${gap} px)`);
+  });
+});
