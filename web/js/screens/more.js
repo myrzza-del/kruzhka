@@ -1,5 +1,4 @@
-// Ещё (раздел 9): дети, учреждения, напоминания.
-// Резервная копия, данные и «О приложении» — шаг 6.
+// Ещё (раздел 9): дети, учреждения, напоминания, резервная копия, данные, «О приложении».
 
 import { formatMoney } from '../core/money.js';
 import { CLUB_FORMS, plural, PAYMENT_FORMS, WILL_BE_DELETED, WILL_GO } from '../core/plural.js';
@@ -9,6 +8,7 @@ import { CHILD_KIND_LABELS, INSTITUTION_TYPE_LABELS } from '../domain/labels.js'
 import { h } from '../ui/dom.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { openChildForm } from './childForm.js';
+import { renderDataBlocks } from './dataBlocks.js';
 import { openInstitutionForm } from './institutionForm.js';
 import { openReminderSettings, remindersSummary } from './reminderSettings.js';
 
@@ -104,5 +104,6 @@ export function renderMore(ctx) {
         data: { 'data-role': 'reminder-settings' },
         onClick: () => openReminderSettings(ctx),
       }))),
+    renderDataBlocks(ctx),
   );
 }

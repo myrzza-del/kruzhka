@@ -11,7 +11,7 @@ import { checkPaymentReturn } from './screens/paymentDetails.js';
 import { renderOnboarding } from './screens/onboarding.js';
 import { renderTab, TABS } from './screens/tabs.js';
 import { h, replaceChildren } from './ui/dom.js';
-import { closeTopLayer, layerCount, setEscapeHandler } from './ui/layers.js';
+import { closeAllLayers, closeTopLayer, layerCount, setEscapeHandler } from './ui/layers.js';
 import { mountToast, showToast } from './ui/toast.js';
 
 const state = { tab: HOME_TAB };
@@ -83,8 +83,22 @@ async function start() {
 
   setEscapeHandler(onBack);
   platform.onBack(onBack);
+  function showOnboarding() {
+    replaceChildren(root, renderOnboarding(ctx, (next) => {
+      showApp();
+      if (next === 'child') openChildForm(ctx);
+    }));
+  }
+
   store.subscribe(() => {
-    if (main.isConnected) render();
+    if (!main.isConnected) return;
+    // После «Стереть все данные» приложение снова как при первом запуске.
+    if (!store.settings().onboarded) {
+      closeAllLayers();
+      showOnboarding();
+      return;
+    }
+    render();
   });
   platform.onResume(() => {
     if (!main.isConnected) return;
@@ -92,14 +106,8 @@ async function start() {
     checkPaymentReturn(ctx);
   });
 
-  if (store.settings().onboarded) {
-    showApp();
-  } else {
-    replaceChildren(root, renderOnboarding(ctx, (next) => {
-      showApp();
-      if (next === 'child') openChildForm(ctx);
-    }));
-  }
+  if (store.settings().onboarded) showApp();
+  else showOnboarding();
 }
 
 installGlobalHandlers();

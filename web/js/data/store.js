@@ -163,9 +163,32 @@ export function createStore({ storage, clock = () => new Date(), idGen = newId }
     };
   }
 
+  /**
+   * Заменяет все данные (восстановление из копии, «Стереть все данные»).
+   * Проверка до записи: при ошибке ничего не меняется.
+   */
+  async function replaceAll(next) {
+    requireLoaded();
+    const draft = structuredClone(next);
+    const errors = validateState(draft);
+    if (errors.length) throw new StoreError('Данные не прошли проверку', errors);
+    await persist(draft);
+    state = draft;
+    lastStamp = maxStamp(state) > lastStamp ? maxStamp(state) : lastStamp;
+    emit();
+  }
+
+  /** «Стереть все данные»: пустое состояние, как при первом запуске; отложенная копия повреждённых данных тоже удаляется. */
+  async function reset() {
+    await replaceAll(emptyState(stamp()));
+    await storage.remove(CORRUPT_KEY);
+  }
+
   return {
     load,
     transact,
+    replaceAll,
+    reset,
     /** Активные записи: удалённые платежи не показываются. Возвращаются копии. */
     all(col) {
       requireLoaded();

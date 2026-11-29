@@ -368,3 +368,11 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .block__head .block__title { margin: 0; }
 .choice--column { flex-direction: column; }
 .choice--column .check { width: 100%; }
+
+/* ---- Шаг 6: резервная копия, данные, «О приложении» ---- */
+.block__note { margin: 0 0 8px; color: var(--muted); }
+.hint { display: block; margin: 0 0 8px; font-weight: 600; }
+.row--danger .row__title { color: var(--danger); }
+.policy { gap: 8px; }
+.policy__title { margin: 8px 0 0; font-size: 1.0625rem; }
+.policy__p { margin: 0; }
