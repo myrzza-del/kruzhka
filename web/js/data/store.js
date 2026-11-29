@@ -98,6 +98,7 @@ export function createStore({ storage, clock = () => new Date(), idGen = newId }
     if (result instanceof Promise) throw new StoreError('Изменение должно быть синхронным');
     const errors = validateState(draft);
     if (errors.length) throw new StoreError('Данные не прошли проверку', errors);
+    if (JSON.stringify(draft) === JSON.stringify(state)) return result; // ничего не изменилось
     await persist(draft); // если запись не удалась, state остаётся прежним
     state = draft;
     emit();

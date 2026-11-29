@@ -2,7 +2,8 @@
 
 import { backAction, HOME_TAB } from './core/back.js';
 import { installGlobalHandlers, reportError, setErrorNotifier } from './core/errors.js';
-import { initStore } from './data/index.js';
+import { createBackground } from './app/background.js';
+import { initStore, setBackground } from './data/index.js';
 import { getPlatform } from './platform/index.js';
 import { h, replaceChildren } from './ui/dom.js';
 import { closeTopLayer, layerCount, setEscapeHandler } from './ui/layers.js';
@@ -23,6 +24,9 @@ async function start() {
     reportError(new Error(`Повреждённые данные: ${loaded.errors.join('; ')}`),
       'Не удалось прочитать сохранённые данные. Они отложены отдельно, приложение открыто пустым.');
   }
+  const background = createBackground({ store, platform });
+  setBackground(background);
+  background.start();
 
   const main = h('main', { class: 'app__main', id: 'main', tabindex: '-1' });
   const navButtons = new Map();

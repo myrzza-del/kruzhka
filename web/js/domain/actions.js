@@ -1,0 +1,197 @@
+// Действия над данными. Каждое получает tx из store.transact() и проверяет правила
+// разделов 7–9. Ошибка правила — DomainError с понятным текстом для пользователя.
+
+import { addMonths, dateInMonth, monthOf } from '../core/dates.js';
+import { sumMoney } from '../core/money.js';
+import { isUnpaid } from './payments.js';
+import { attendanceOn } from './clubs.js';
+
+export class DomainError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'DomainError';
+  }
+}
+
+const findOrFail = (tx, col, id) => {
+  const rec = tx.all(col).find((r) => r.id === id);
+  if (!rec) throw new DomainError('Запись не найдена');
+  return rec;
+};
+
+// ---------- платежи ----------
+
+export function markPaid(tx, paymentId, date) {
+  const p = findOrFail(tx, 'payments', paymentId);
+  if (!isUnpaid(p)) throw new DomainError('Платёж уже оплачен');
+  return tx.update('payments', p.id, { paidDate: date });
+}
+
+export function cancelPaid(tx, paymentId) {
+  const p = findOrFail(tx, 'payments', paymentId);
+  if (isUnpaid(p)) throw new DomainError('Платёж не оплачен');
+  return tx.update('payments', p.id, { paidDate: null });
+}
+
+/** Удаление: оплаченный — сначала «Отменить оплату»; созданный кружком не удаляется. */
+export function deletePayment(tx, paymentId) {
+  const p = findOrFail(tx, 'payments', paymentId);
+  if (!isUnpaid(p)) throw new DomainError('Сначала отмените оплату');
+  if (p.auto) throw new DomainError('Платёж создан кружком. Чтобы убрать его, отправьте кружок в архив.');
+  tx.softDelete('payments', p.id);
+}
+
+/** Правка платежа. Ручная смена суммы автоплатежа запоминается, чтобы смена цены кружка её не откатила. */
+export function editPayment(tx, paymentId, patch) {
+  const p = findOrFail(tx, 'payments', paymentId);
+  for (const key of ['clubId', 'clubMonth', 'packageLessons', 'auto', 'amountEdited']) {
+    if (Object.hasOwn(patch, key)) throw new DomainError('Это поле меняется только кружком');
+  }
+  const extra = p.auto && Object.hasOwn(patch, 'amount') && patch.amount !== p.amount ? { amountEdited: true } : {};
+  if (p.clubId !== null && Object.hasOwn(patch, 'childId') && patch.childId !== p.childId) {
+    throw new DomainError('Ребёнок платежа кружка задаётся кружком');
+  }
+  return tx.update('payments', p.id, { ...patch, ...extra });
+}
+
+// ---------- кружки ----------
+
+function clubPaymentFields(club, extra) {
+  return {
+    title: club.title,
+    childId: club.childId,
+    category: 'club',
+    amount: club.price,
+    institutionId: club.institutionId,
+    clubId: club.id,
+    auto: true,
+    ...extra,
+  };
+}
+
+/**
+ * Абонемент: по платежу на текущий и два следующих месяца, без дублей
+ * (пара «кружок, месяц» уникальна); срок первого платежа не раньше даты начала.
+ * Безопасно вызывать сколько угодно раз. Возвращает число созданных платежей.
+ */
+export function ensureClubPayments(tx, clubId, today) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (club.archivedAt !== null || club.payType !== 'month') return 0;
+  const existing = new Set(tx.all('payments').filter((p) => p.clubId === club.id && p.clubMonth !== null).map((p) => p.clubMonth));
+  const startMonth = monthOf(club.startDate);
+  let created = 0;
+  for (let i = 0; i < 3; i++) {
+    const month = addMonths(monthOf(today), i);
+    if (month < startMonth || existing.has(month)) continue;
+    let due = dateInMonth(month, club.payDay);
+    if (due < club.startDate) due = club.startDate;
+    tx.create('payments', clubPaymentFields(club, { clubMonth: month, dueDate: due }));
+    created += 1;
+  }
+  return created;
+}
+
+/** Автоплатежи всех активных абонементов (при запуске и смене дня). */
+export function ensureAllClubPayments(tx, today) {
+  let created = 0;
+  for (const club of tx.all('clubs')) created += ensureClubPayments(tx, club.id, today);
+  return created;
+}
+
+/**
+ * Новый кружок. Абонемент сразу получает платежи на три месяца; пакет — один платёж
+ * со сроком в дату начала (решение 16 в QUESTIONS.md).
+ */
+export function createClub(tx, fields, today) {
+  const club = tx.create('clubs', fields);
+  if (club.payType === 'month') ensureClubPayments(tx, club.id, today);
+  else tx.create('payments', clubPaymentFields(club, { dueDate: club.startDate, packageLessons: club.packageSize }));
+  return club;
+}
+
+/** «+ Пакет»: ещё один платёж за пакет со сроком сегодня. */
+export function addPackage(tx, clubId, today) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (club.payType !== 'package') throw new DomainError('Пакет можно добавить только кружку с оплатой пакетами');
+  if (club.archivedAt !== null) throw new DomainError('Кружок в архиве');
+  return tx.create('payments', clubPaymentFields(club, { dueDate: today, packageLessons: club.packageSize }));
+}
+
+/**
+ * Правка кружка. Тип оплаты после создания не меняется. Смена цены меняет только
+ * неоплаченные автоплатежи, которые пользователь не правил вручную.
+ */
+export function updateClub(tx, clubId, patch) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (Object.hasOwn(patch, 'payType') && patch.payType !== club.payType) throw new DomainError('Тип оплаты после создания не меняется');
+  if (Object.hasOwn(patch, 'childId') && patch.childId !== club.childId) throw new DomainError('Ребёнка кружка сменить нельзя');
+  const updated = tx.update('clubs', club.id, patch);
+  const linked = tx.all('payments').filter((p) => p.clubId === club.id && p.auto && isUnpaid(p));
+  for (const p of linked) {
+    const change = {};
+    if (updated.price !== club.price && !p.amountEdited) change.amount = updated.price;
+    if (updated.title !== club.title) change.title = updated.title;
+    if (updated.institutionId !== club.institutionId) change.institutionId = updated.institutionId;
+    if (Object.keys(change).length) tx.update('payments', p.id, change);
+  }
+  return updated;
+}
+
+/** Что удалит архивирование кружка: неоплаченные будущие платежи (срок сегодня и позже). */
+export function previewArchiveClub(tx, clubId, today) {
+  const removed = tx.all('payments').filter((p) => p.clubId === clubId && isUnpaid(p) && p.dueDate >= today);
+  return { count: removed.length, sum: sumMoney(removed.map((p) => p.amount)), ids: removed.map((p) => p.id) };
+}
+
+/** Архивирование кружка: неоплаченные будущие удаляются, просроченные и оплаченные остаются. */
+export function archiveClub(tx, clubId, today, nowIso) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (club.archivedAt !== null) return previewArchiveClub(tx, clubId, today);
+  const preview = previewArchiveClub(tx, clubId, today);
+  for (const id of preview.ids) tx.softDelete('payments', id);
+  tx.update('clubs', club.id, { archivedAt: nowIso });
+  return preview;
+}
+
+// ---------- дети ----------
+
+/** Что удалит архивирование ребёнка: все его неоплаченные платежи. */
+export function previewArchiveChild(tx, childId) {
+  const removed = tx.all('payments').filter((p) => p.childId === childId && isUnpaid(p));
+  const clubs = tx.all('clubs').filter((c) => c.childId === childId && c.archivedAt === null);
+  return { count: removed.length, sum: sumMoney(removed.map((p) => p.amount)), ids: removed.map((p) => p.id), clubs: clubs.length };
+}
+
+/** Архивирование ребёнка: кружки архивируются, неоплаченные платежи удаляются, оплаченные остаются. */
+export function archiveChild(tx, childId, nowIso) {
+  const child = findOrFail(tx, 'children', childId);
+  const preview = previewArchiveChild(tx, childId);
+  if (child.archivedAt !== null) return preview;
+  for (const id of preview.ids) tx.softDelete('payments', id);
+  for (const club of tx.all('clubs').filter((c) => c.childId === childId && c.archivedAt === null)) {
+    tx.update('clubs', club.id, { archivedAt: nowIso });
+  }
+  tx.update('children', child.id, { archivedAt: nowIso });
+  return preview;
+}
+
+// ---------- посещения ----------
+
+/**
+ * Кнопки «Был» и «Не был». Повторное нажатие того же снимает отметку.
+ * Отмечать можно дни не позже сегодня и только дни занятий по графику.
+ * @returns {'present' | 'absent' | null} новое состояние
+ */
+export function toggleAttendance(tx, clubId, date, status, today) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (date > today) throw new DomainError('Будущие занятия отмечать нельзя');
+  if (date < club.startDate) throw new DomainError('Кружок ещё не начался');
+  const current = attendanceOn(tx.all('attendance'), clubId, date);
+  if (current && current.status === status) {
+    tx.remove('attendance', current.id);
+    return null;
+  }
+  if (current) tx.update('attendance', current.id, { status });
+  else tx.create('attendance', { clubId, date, status });
+  return status;
+}
