@@ -42,14 +42,14 @@ export function openMarkPaid(ctx, payment, onDone) {
 /** «Напоминание» по платежу: включить или выключить напоминания об этом платеже. */
 export function openPaymentReminder(ctx, payment) {
   const settings = ctx.store.settings();
-  const summary = reminderSummary(payment, settings, ctx.now());
+  const summary = reminderSummary(payment, settings, ctx.now(), ctx.permission());
   const fields = { remind: checkboxField({ label: 'Напоминать об этом платеже', name: 'remind', checked: payment.remind }) };
   return openSheet({
     title: 'Напоминание',
     content: (layer) => h('div', {},
       h('p', { class: 'sheet__text' }, `${payment.title} · до ${formatDay(payment.dueDate)}`),
       h('p', { class: 'sheet__text', 'data-role': 'reminder-summary' }, summary.text),
-      settings.remindersEnabled ? null : h('button', {
+      summary.state !== 'disabled' ? null : h('button', {
         type: 'button', class: 'btn btn--ghost btn--wide',
         on: { click: async () => { if (await ctx.enableReminders()) layer.close(); } },
       }, 'Включить напоминания'),

@@ -99,7 +99,7 @@ export function renderMore(ctx) {
     block('sec-reminders', 'Напоминания', null, null,
       h('ul', { class: 'list' }, rowButton({
         title: 'Напоминания об оплате',
-        meta: remindersSummary(settings),
+        meta: remindersSummary(settings, ctx.permission()),
         key: 'reminder-settings',
         data: { 'data-role': 'reminder-settings' },
         onClick: () => openReminderSettings(ctx),

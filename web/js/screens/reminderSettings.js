@@ -16,8 +16,9 @@ const PERMISSION_TEXT = {
 };
 
 /** «Включены · 19:00 · за 3 дня, за 1 день, в день оплаты» или «Выключены». */
-export function remindersSummary(settings) {
+export function remindersSummary(settings, permission = 'granted') {
   if (!settings.remindersEnabled) return 'Выключены';
+  if (permission !== 'granted') return 'Включены, но нет разрешения на уведомления — напоминания не придут';
   const offsets = [3, 1, 0].filter((o) => settings.reminderOffsets.includes(o)).map((o) => OFFSET_LABELS[o].toLowerCase());
   return `Включены · ${settings.reminderTime} · ${offsets.join(', ')}`;
 }
@@ -69,7 +70,8 @@ export async function openReminderSettings(ctx) {
       onSubmit: async (v) => {
         let enabled = v.enabled;
         let denied = false;
-        if (enabled && !settings.remindersEnabled) {
+        // Разрешение спрашивается при включении и когда напоминания включены, а разрешения нет.
+        if (enabled && (!settings.remindersEnabled || permission !== 'granted')) {
           // Разрешение спрашивается только по действию пользователя (раздел 10).
           const result = await ctx.platform.notifications.requestPermission();
           if (result !== 'granted') {

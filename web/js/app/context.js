@@ -14,6 +14,8 @@ export function createContext({ store, platform, background, clock = () => new D
     background,
     now: () => clock(),
     today: () => todayOf(clock()),
+    /** Разрешение на уведомления по последней проверке. */
+    permission: () => background.permission(),
     /** Назначается оболочкой: переход на вкладку. */
     openTab: () => {},
 
@@ -40,6 +42,13 @@ export function createContext({ store, platform, background, clock = () => new D
         if (result !== 'granted') {
           showToast('Без разрешения уведомления не придут. Его можно дать в настройках телефона.');
           return false;
+        }
+        if (store.settings().remindersEnabled) {
+          // Напоминания уже были включены, не хватало разрешения (например, после
+          // восстановления копии на новом телефоне): данные не меняются — перепланировать.
+          await background.syncReminders();
+          showToast('Напоминания включены');
+          return true;
         }
         return ctx.act((tx) => tx.updateSettings({ remindersEnabled: true }), 'Напоминания включены');
       } catch (e) {

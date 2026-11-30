@@ -45,7 +45,7 @@ function nearestCard(ctx, p, today) {
 }
 
 function reminderStrip(ctx, p) {
-  const s = reminderSummary(p, ctx.store.settings(), ctx.now());
+  const s = reminderSummary(p, ctx.store.settings(), ctx.now(), ctx.permission());
   return h('div', { class: ['strip', `strip--${s.state}`], 'data-role': 'reminder-strip' },
     h('p', { class: 'strip__text', text: s.text }),
     s.state === 'disabled'

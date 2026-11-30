@@ -17,10 +17,12 @@ const plain = (s) => s.replace(/ /g, ' ');
 const local = (s) => new Date(s); // строка без Z — местное время
 
 /** Уведомления платформы в памяти (как у браузерного адаптера). */
-function memNotifications() {
+function memNotifications(permission = 'granted') {
   const pending = new Map();
   return {
     pending,
+    permission,
+    async checkPermission() { return this.permission; },
     async getPending() { return [...pending.values()]; },
     async schedule(tasks) { for (const t of tasks) pending.set(t.id, t); },
     async cancel(ids) { for (const id of ids) pending.delete(id); },
@@ -178,4 +180,35 @@ test('перепланирование при запуске: прошедшие
   w.clock.set('2026-12-04T17:00:00.000Z'); // 4 декабря, 20:00 по Москве
   await w.bg.refresh();
   assert.deepEqual(w.ofPayment(w.pay.id).map((t) => t.at), ['2026-12-05T19:00', '2026-12-06T19:00']);
+});
+
+test('вопрос 54: без разрешения задачи не ставятся и снимаются; после разрешения — планируются', async () => {
+  const storage = memoryStorage();
+  const clock = fakeClock('2026-11-29T07:00:00.000Z');
+  const store = createStore({ storage, clock });
+  await store.load();
+  const notifications = memNotifications('prompt'); // новый телефон после восстановления копии
+  const changes = [];
+  const bg = createBackground({ store, platform: { notifications, onResume() {} }, clock, onPermissionChange: (p) => changes.push(p) });
+  await bg.start();
+  await store.transact((tx) => tx.updateSettings({ remindersEnabled: true }));
+  const child = await store.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+  const pay = await store.transact((tx) => tx.create('payments', { title: 'Питание', childId: child.id, category: 'school_meals', amount: 10050, dueDate: '2026-12-05' }));
+  await bg.idle();
+  assert.equal(notifications.pending.size, 0, 'без разрешения задач нет');
+  assert.equal(bg.permission(), 'prompt');
+  assert.equal(reminderSummary(pay, store.settings(), local('2026-11-29T10:00'), bg.permission()).text, 'Напоминания не включены');
+
+  // Разрешение дали (кнопкой «Включить» или в настройках телефона) — при возврате всё планируется.
+  notifications.permission = 'granted';
+  await bg.refresh();
+  assert.equal(notifications.pending.size, 4);
+  assert.deepEqual(changes, ['granted'], 'начальное «prompt» изменением не считается');
+  assert.match(reminderSummary(pay, store.settings(), local('2026-11-29T10:00'), bg.permission()).text, /^Напомним/);
+
+  // Разрешение отозвали в настройках телефона — задачи снимаются.
+  notifications.permission = 'denied';
+  await bg.refresh();
+  assert.equal(notifications.pending.size, 0);
+  assert.deepEqual(changes, ['granted', 'denied']);
 });

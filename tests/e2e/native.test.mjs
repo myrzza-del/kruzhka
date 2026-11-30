@@ -52,6 +52,7 @@ function installFakeCapacitor({ permission }) {
   };
   window.__native = {
     calls, pending,
+    setPermission: (p) => { perm = p; },
     emit: (event, data) => (listeners[event] ?? []).forEach((fn) => fn(data)),
     listenerCount: (event) => (listeners[event] ?? []).length,
   };
@@ -229,6 +230,40 @@ test('первый запуск на «телефоне» и «Стереть в
     await page.locator('.welcome').waitFor();
     assert.ok(await page.evaluate(() => localStorage.getItem('native:data').includes('"onboarded":false')));
     assert.ok((await calls(page, 'remove')).some((c) => c.arg.key === 'data-corrupt'));
+  } finally {
+    await context.close();
+  }
+});
+
+test('вопрос 54: включены, но нет разрешения (новый телефон) → «Включить» → задачи; отозвали в настройках → снимаются', async () => {
+  const { context, page, log } = await openNative({ permission: 'prompt' });
+  try {
+    await seed(page);
+    await page.evaluate(async () => {
+      const { getStore, getBackground } = await import('./js/data/index.js');
+      await getStore().transact((tx) => tx.updateSettings({ remindersEnabled: true })); // как после восстановления копии
+      await getBackground().idle();
+    });
+    const strip = page.locator('[data-role=reminder-strip]');
+    assert.equal(plain(await strip.locator('.strip__text').textContent()), 'Напоминания не включены', 'Главная ничего не обещает');
+    assert.deepEqual(await calls(page, 'schedule'), [], 'без разрешения задачи не ставятся');
+    assert.deepEqual(await calls(page, 'requestPermissions'), [], 'и разрешение само не спрашивается');
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    assert.equal(plain(await page.locator('[data-role=reminder-settings] .row__meta').textContent()),
+      'Включены, но нет разрешения на уведомления — напоминания не придут');
+
+    await page.getByRole('button', { name: 'Главная', exact: true }).click();
+    await strip.getByRole('button', { name: 'Включить' }).click();
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.method === 'schedule'));
+    assert.equal((await calls(page, 'requestPermissions')).length, 1);
+    assert.equal(plain(await page.locator('.toast').textContent()), 'Напоминания включены');
+    assert.match(plain(await strip.locator('.strip__text').textContent()), /^Напомним/);
+
+    // Разрешение отозвали в настройках телефона и вернулись в приложение.
+    await page.evaluate(() => { window.__native.setPermission('denied'); window.__native.emit('resume'); });
+    await page.waitForFunction(() => window.__native.pending.size === 0);
+    await page.waitForFunction(() => document.querySelector('[data-role=reminder-strip] .strip__text')?.textContent === 'Напоминания не включены');
+    assert.deepEqual(log.errors, [], 'без сообщений об ошибке');
   } finally {
     await context.close();
   }

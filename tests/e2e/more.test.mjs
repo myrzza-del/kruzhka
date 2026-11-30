@@ -173,7 +173,7 @@ describe('напоминания', () => {
       let form = page.locator('dialog[open]');
       assert.equal(await form.getByLabel('Время напоминания').inputValue(), '19:00');
       for (const l of ['За 3 дня', 'За 1 день', 'В день оплаты']) assert.equal(await form.getByLabel(l).isChecked(), true, l);
-      assert.equal(await text(form.locator('[data-role=permission]')), 'Разрешение на уведомления: ещё не запрашивалось');
+      assert.equal(await text(form.locator('[data-role=permission]')), 'Разрешение на уведомления: выдано', 'в браузере системного разрешения нет (решение 64)');
 
       await form.getByLabel('Напоминать об оплатах').check();
       for (const l of ['За 3 дня', 'За 1 день', 'В день оплаты']) await form.getByLabel(l).uncheck();

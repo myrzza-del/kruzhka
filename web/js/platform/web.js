@@ -24,7 +24,9 @@ function createStorage() {
 function createNotifications() {
   const pending = new Map();
   const tapHandlers = [];
-  let permission = 'prompt';
+  // В браузере системного разрешения нет: задачи «доставляются» в список в памяти,
+  // поэтому заглушка считает разрешение выданным (решение 64).
+  let permission = 'granted';
   return {
     /** Нажатие на уведомление. В браузере уведомлений нет; tap() — для проверок. */
     onTap(fn) {

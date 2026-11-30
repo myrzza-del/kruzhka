@@ -83,8 +83,10 @@ export async function syncTasks(notifications, plan) {
  * Полоса напоминания на Главной: «Напомним 9 и 10 ноября в 19:00»,
  * «Напоминание не запланировано» или «Напоминания не включены».
  */
-export function reminderSummary(p, settings, now) {
-  if (!settings.remindersEnabled) return { state: 'disabled', text: 'Напоминания не включены' };
+export function reminderSummary(p, settings, now, permission = 'granted') {
+  // Без разрешения на уведомления напоминания не придут — для пользователя это то же,
+  // что «не включены», и кнопка «Включить» запросит разрешение (вопрос 54).
+  if (!settings.remindersEnabled || permission !== 'granted') return { state: 'disabled', text: 'Напоминания не включены' };
   const tasks = p ? paymentTasks(p, settings, now) : [];
   if (tasks.length === 0) return { state: 'none', text: 'Напоминание не запланировано' };
   const dates = tasks.map((t) => t.at.slice(0, 10));

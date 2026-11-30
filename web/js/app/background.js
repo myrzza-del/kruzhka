@@ -9,8 +9,11 @@ import { planTasks, syncTasks } from '../domain/reminders.js';
 /**
  * @param {{ store: object, platform: object, clock?: () => Date }} deps
  */
-export function createBackground({ store, platform, clock = () => new Date() }) {
+export function createBackground({ store, platform, clock = () => new Date(), onPermissionChange = () => {} }) {
   let queue = Promise.resolve();
+  // Разрешение на уведомления (вопрос 54): без него задачи не ставятся — доставить
+  // их всё равно нельзя, — а экраны показывают «Напоминания не включены».
+  let permission = 'prompt';
 
   /** Задачи выполняются строго по очереди, чтобы согласования не пересекались. */
   function enqueue(job) {
@@ -18,8 +21,18 @@ export function createBackground({ store, platform, clock = () => new Date() }) 
     return queue;
   }
 
+  async function checkPermission() {
+    const next = await platform.notifications.checkPermission();
+    if (next !== permission) {
+      permission = next;
+      onPermissionChange(permission);
+    }
+    return permission;
+  }
+
   const syncReminders = () => enqueue(async () => {
-    const plan = planTasks({ payments: store.all('payments'), settings: store.settings() }, clock());
+    const granted = (await checkPermission()) === 'granted';
+    const plan = granted ? planTasks({ payments: store.all('payments'), settings: store.settings() }, clock()) : [];
     await syncTasks(platform.notifications, plan);
   });
 
@@ -34,6 +47,8 @@ export function createBackground({ store, platform, clock = () => new Date() }) 
       return syncReminders();
     },
     syncReminders,
+    /** Последнее известное состояние разрешения: 'granted' | 'denied' | 'prompt'. */
+    permission: () => permission,
     /** Подписка на изменения данных. */
     start() {
       store.subscribe(() => { syncReminders(); });

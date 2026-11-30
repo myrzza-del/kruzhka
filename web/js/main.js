@@ -29,7 +29,8 @@ async function start() {
     reportError(new Error(`Повреждённые данные: ${loaded.errors.join('; ')}`),
       'Не удалось прочитать сохранённые данные. Они отложены отдельно, приложение открыто пустым.');
   }
-  const background = createBackground({ store, platform });
+  let onPermissionChange = () => {};
+  const background = createBackground({ store, platform, onPermissionChange: (p) => onPermissionChange(p) });
   setBackground(background);
   background.start();
   const ctx = createContext({ store, platform, background });
@@ -69,6 +70,7 @@ async function start() {
   }
   ctx.openTab = showTab;
   ctx.rerender = render;
+  onPermissionChange = () => { if (main.isConnected) render(); };
 
   function onBack() {
     const action = backAction({ layers: layerCount(), tab: state.tab });
