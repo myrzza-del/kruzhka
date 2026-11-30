@@ -10,6 +10,7 @@ import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
+import { openCabinet } from './paymentDetails.js';
 import { paymentButtonRow } from './payments.js';
 
 function childName(ctx, id) {
@@ -33,7 +34,11 @@ function nearestCard(ctx, p, today) {
       `до ${formatDay(p.dueDate)} · `,
       h('span', { class: ['countdown', `tone-${c.tone}`], 'data-role': 'countdown', text: c.text })),
     h('div', { class: 'pay-card__actions' },
-      h('button', { type: 'button', class: 'btn btn--primary', 'data-key': `pay-${p.id}`, on: { click: () => openMarkPaid(ctx, p) } }, 'Оплатить'),
+      h('button', {
+        type: 'button', class: 'btn btn--primary', 'data-key': `pay-${p.id}`,
+        // Есть ссылка — в кабинет, после возврата «Вы оплатили?»; нет — сразу отметка оплаты.
+        on: { click: () => { if (!openCabinet(ctx, p)) openMarkPaid(ctx, p); } },
+      }, 'Оплатить'),
       h('button', { type: 'button', class: 'btn btn--ghost', 'data-key': `remind-${p.id}`, on: { click: () => openPaymentReminder(ctx, p) } }, 'Напоминание'),
     ),
   );

@@ -1,16 +1,17 @@
 // Окна действий с платежом, общие для Главной и Оплат.
 
 import { formatMoney } from '../core/money.js';
-import { isDateString } from '../core/dates.js';
 import { markPaid } from '../domain/actions.js';
 import { formatDay } from '../domain/labels.js';
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { checkboxField, makeForm, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
+import { dateError } from '../ui/validate.js';
 
 export function validatePaidDate(value, today) {
-  if (!isDateString(value)) return { paidDate: 'Укажите дату' };
+  const err = dateError(value, 'Укажите дату');
+  if (err) return { paidDate: err };
   if (value > today) return { paidDate: 'Дата оплаты не может быть позже сегодня' };
   return {};
 }

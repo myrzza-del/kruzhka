@@ -83,9 +83,7 @@ export function ensureClubPayments(tx, clubId, today) {
   for (let i = 0; i < 3; i++) {
     const month = addMonths(monthOf(today), i);
     if (month < startMonth || existing.has(month)) continue;
-    let due = dateInMonth(month, club.payDay);
-    if (due < club.startDate) due = club.startDate;
-    tx.create('payments', clubPaymentFields(club, { clubMonth: month, dueDate: due }));
+    tx.create('payments', clubPaymentFields(club, { clubMonth: month, dueDate: monthDueDate(club, month) }));
     created += 1;
   }
   return created;
@@ -117,21 +115,43 @@ export function addPackage(tx, clubId, today) {
   return tx.create('payments', clubPaymentFields(club, { dueDate: today, packageLessons: club.packageSize }));
 }
 
+/** Срок автоплатежа абонемента за месяц: день оплаты, но не раньше даты начала. */
+export function monthDueDate(club, month) {
+  const due = dateInMonth(month, club.payDay);
+  return due < club.startDate ? club.startDate : due;
+}
+
 /**
  * Правка кружка. Тип оплаты после создания не меняется. Смена цены меняет только
  * неоплаченные автоплатежи, которые пользователь не правил вручную.
+ * Смена даты начала или дня оплаты (решения 18 и 36, пересмотрены после проверки):
+ * неоплаченные автоплатежи абонемента за месяцы до новой даты начала удаляются,
+ * у остальных срок пересчитывается; у пакета неоплаченный платёж со сроком в старую
+ * дату начала переносится на новую.
  */
 export function updateClub(tx, clubId, patch) {
   const club = findOrFail(tx, 'clubs', clubId);
   if (Object.hasOwn(patch, 'payType') && patch.payType !== club.payType) throw new DomainError('Тип оплаты после создания не меняется');
   if (Object.hasOwn(patch, 'childId') && patch.childId !== club.childId) throw new DomainError('Ребёнка кружка сменить нельзя');
   const updated = tx.update('clubs', club.id, patch);
+  const scheduleChanged = updated.startDate !== club.startDate || updated.payDay !== club.payDay;
   const linked = tx.all('payments').filter((p) => p.clubId === club.id && p.auto && isUnpaid(p));
   for (const p of linked) {
+    if (scheduleChanged && p.clubMonth !== null && p.clubMonth < monthOf(updated.startDate)) {
+      tx.softDelete('payments', p.id); // месяц до начала кружка — платить не за что
+      continue;
+    }
     const change = {};
     if (updated.price !== club.price && !p.amountEdited) change.amount = updated.price;
     if (updated.title !== club.title) change.title = updated.title;
     if (updated.institutionId !== club.institutionId) change.institutionId = updated.institutionId;
+    if (scheduleChanged && p.clubMonth !== null) {
+      const due = monthDueDate(updated, p.clubMonth);
+      if (due !== p.dueDate) change.dueDate = due;
+    }
+    if (scheduleChanged && updated.payType === 'package' && p.dueDate === club.startDate && updated.startDate !== club.startDate) {
+      change.dueDate = updated.startDate;
+    }
     if (Object.keys(change).length) tx.update('payments', p.id, change);
   }
   return updated;

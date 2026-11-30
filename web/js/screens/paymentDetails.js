@@ -7,7 +7,7 @@ import { cancelPaid, deletePayment, markPaid } from '../domain/actions.js';
 import { CATEGORY_LABELS, formatDay, formatDayYear, STATUS_LABELS } from '../domain/labels.js';
 import { countdown, paymentStatus } from '../domain/payments.js';
 import { h } from '../ui/dom.js';
-import { confirmDialog, openSheet } from '../ui/layers.js';
+import { closeAllLayers, confirmDialog, openSheet } from '../ui/layers.js';
 import { openPaymentForm } from './paymentForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
 
@@ -33,7 +33,27 @@ export async function checkPaymentReturn(ctx) {
     okText: 'Да, отметить оплаченным',
     cancelText: 'Нет',
   });
-  if (yes) await ctx.act((tx) => markPaid(tx, id, ctx.today()), 'Платёж отмечен оплаченным');
+  if (yes && await ctx.act((tx) => markPaid(tx, id, ctx.today()), 'Платёж отмечен оплаченным')) {
+    closeAllLayers(); // открытое под вопросом окно платежа показывает уже устаревшее состояние
+  }
+}
+
+/**
+ * Открыть кабинет оплаты во внешнем браузере. После возврата в приложение для
+ * неоплаченного платежа спросить «Вы оплатили?».
+ * @returns {boolean} открыт ли кабинет
+ */
+export function openCabinet(ctx, p) {
+  const url = cabinetUrlOf(ctx, p);
+  if (!url) return false;
+  try {
+    ctx.platform.openUrl(url);
+    awaitingReturn = p.paidDate === null ? p.id : null;
+    return true;
+  } catch (e) {
+    reportError(e, 'Не удалось открыть ссылку.');
+    return false;
+  }
 }
 
 function detail(label, value) {
@@ -55,19 +75,10 @@ export function openPaymentDetails(ctx, paymentId) {
       const reopen = () => { layer.close(); };
       const act = (fn, text) => async () => { if (await ctx.act(fn, text)) reopen(); };
       const buttons = [];
-      if (url && status !== 'paid') {
+      if (url) {
         buttons.push(h('button', {
-          type: 'button', class: 'btn btn--primary btn--wide',
-          on: {
-            click: () => {
-              try {
-                ctx.platform.openUrl(url);
-                awaitingReturn = p.id;
-              } catch (e) {
-                reportError(e, 'Не удалось открыть ссылку.');
-              }
-            },
-          },
+          type: 'button', class: ['btn', status === 'paid' ? 'btn--ghost' : 'btn--primary', 'btn--wide'],
+          on: { click: () => openCabinet(ctx, p) },
         }, 'Открыть кабинет'));
       }
       if (status === 'paid') {

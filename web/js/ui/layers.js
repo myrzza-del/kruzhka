@@ -5,6 +5,17 @@ import { h } from './dom.js';
 
 const stack = [];
 let onEscape = () => {};
+let lastClosedAt = -Infinity;
+
+// Второе нажатие двойного щелчка (например, по «Сохранить») не должно пройти
+// на элемент под только что закрывшимся окном — скажем, на нижнее меню.
+const DOUBLE_CLICK_GUARD_MS = 600;
+globalThis.document?.addEventListener('click', (event) => {
+  if (event.detail > 1 && performance.now() - lastClosedAt < DOUBLE_CLICK_GUARD_MS) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}, true);
 
 /** Вызывается при Escape внутри окна: решение принимает общий обработчик «Назад». */
 export function setEscapeHandler(fn) {
@@ -42,6 +53,7 @@ function openLayer({ className, labelText, body, onClose }) {
       if (i >= 0) stack.splice(i, 1);
       dialog.close();
       dialog.remove();
+      lastClosedAt = performance.now();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
       onClose?.(result);
     },

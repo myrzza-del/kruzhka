@@ -15,6 +15,7 @@ import { closeAllLayers, closeTopLayer, layerCount, setEscapeHandler } from './u
 import { mountToast, showToast } from './ui/toast.js';
 
 const state = { tab: HOME_TAB };
+const DAY_CHECK_MS = 60_000;
 
 async function start() {
   const platform = getPlatform();
@@ -108,6 +109,17 @@ async function start() {
 
   if (store.settings().onboarded) showApp();
   else showOnboarding();
+
+  // Смена дня, пока приложение открыто (например, после полуночи): досоздать
+  // автоплатежи, перепланировать напоминания и обновить экран.
+  let lastDay = ctx.today();
+  setInterval(() => {
+    const day = ctx.today();
+    if (day === lastDay) return;
+    lastDay = day;
+    background.refresh();
+    if (main.isConnected) render();
+  }, DAY_CHECK_MS);
 }
 
 installGlobalHandlers();

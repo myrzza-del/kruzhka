@@ -2,7 +2,7 @@
 
 import { APP_VERSION, POLICY_CONTACT, POLICY_DATE } from '../app/version.js';
 import { reportError } from '../core/errors.js';
-import { backupFileName, BackupError, makeBackup, MAX_BACKUP_BYTES, parseBackup } from '../data/backup.js';
+import { backupFileName, BackupError, makeBackup, MAX_BACKUP_BYTES, needsBackupHint, parseBackup } from '../data/backup.js';
 import { addDemoData, isEmpty } from '../data/demo.js';
 import { formatDayYear } from '../domain/labels.js';
 import { toDateString } from '../core/dates.js';
@@ -10,27 +10,9 @@ import { h } from '../ui/dom.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
 
-const DAY_MS = 86_400_000;
-export const BACKUP_HINT_DAYS = 30;
-
 /** Дата последней копии по местному времени: «26 ноября 2026» или null. */
 export function lastBackupText(settings) {
   return settings.lastBackupAt ? formatDayYear(toDateString(new Date(settings.lastBackupAt))) : null;
-}
-
-/**
- * Подсказка через 30 дней без копии. Отсчёт — от последней копии, а если копий
- * не было — от первой записи. Пустому приложению подсказка не нужна.
- */
-export function needsBackupHint(snapshot, now) {
-  let from = snapshot.settings.lastBackupAt;
-  if (!from) {
-    const stamps = ['children', 'institutions', 'clubs', 'payments', 'attendance']
-      .flatMap((c) => snapshot[c].map((r) => r.createdAt));
-    if (stamps.length === 0) return false;
-    from = stamps.sort()[0];
-  }
-  return now.getTime() - Date.parse(from) >= BACKUP_HINT_DAYS * DAY_MS;
 }
 
 async function saveBackup(ctx) {

@@ -1,17 +1,16 @@
 // Форма платежа (раздел 7): название до 60, ребёнок, категория, сумма > 0, срок,
 // «Уже оплачено» с датой, учреждение, ссылка на кабинет (только http/https), «Напоминать».
 
-import { isDateString } from '../core/dates.js';
 import { formatMoney, MAX_AMOUNT, parseMoney } from '../core/money.js';
 import { safeHttpUrl } from '../core/url.js';
 import { editPayment } from '../domain/actions.js';
 import { isActive } from '../domain/clubs.js';
 import { CATEGORY_LABELS } from '../domain/labels.js';
-import { MAX_URL_LENGTH } from '../data/schema.js';
 import { h } from '../ui/dom.js';
 import { checkboxField, makeForm, selectField, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
+import { dateError, urlError } from '../ui/validate.js';
 import { openChildForm } from './childForm.js';
 
 const len = (s) => [...s.trim()].length;
@@ -28,15 +27,15 @@ export function validatePayment(v, today) {
     if (kop === null) errors.amount = `Сумма числом, например 1 500 или 100,50; не больше ${formatMoney(MAX_AMOUNT)}`;
     else if (kop <= 0) errors.amount = 'Сумма должна быть больше нуля';
   }
-  if (!isDateString(v.dueDate)) errors.dueDate = 'Укажите срок';
+  const due = dateError(v.dueDate, 'Укажите срок');
+  if (due) errors.dueDate = due;
   if (v.paid) {
-    if (!isDateString(v.paidDate)) errors.paidDate = 'Укажите дату оплаты';
+    const paid = dateError(v.paidDate, 'Укажите дату оплаты');
+    if (paid) errors.paidDate = paid;
     else if (v.paidDate > today) errors.paidDate = 'Дата оплаты не может быть позже сегодня';
   }
-  const url = v.cabinetUrl.trim();
-  if (url !== '' && (url.length > MAX_URL_LENGTH || !safeHttpUrl(url))) {
-    errors.cabinetUrl = 'Ссылка должна начинаться с http:// или https://';
-  }
+  const url = urlError(v.cabinetUrl);
+  if (url) errors.cabinetUrl = url;
   return errors;
 }
 

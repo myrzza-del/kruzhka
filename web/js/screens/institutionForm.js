@@ -1,10 +1,10 @@
 // Учреждения (раздел 9): название, тип, ссылка на кабинет. Удалить нельзя, только переименовать.
 
 import { safeHttpUrl } from '../core/url.js';
-import { MAX_URL_LENGTH } from '../data/schema.js';
 import { INSTITUTION_TYPE_LABELS } from '../domain/labels.js';
 import { makeForm, radioField, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
+import { urlError } from '../ui/validate.js';
 
 const len = (s) => [...s.trim()].length;
 
@@ -12,10 +12,8 @@ export function validateInstitution(v) {
   const errors = {};
   if (len(v.name) === 0) errors.name = 'Введите название';
   else if (len(v.name) > 60) errors.name = 'Не длиннее 60 символов';
-  const url = v.cabinetUrl.trim();
-  if (url !== '' && (url.length > MAX_URL_LENGTH || !safeHttpUrl(url))) {
-    errors.cabinetUrl = 'Ссылка должна начинаться с http:// или https://';
-  }
+  const url = urlError(v.cabinetUrl);
+  if (url) errors.cabinetUrl = url;
   return errors;
 }
 

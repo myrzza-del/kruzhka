@@ -61,11 +61,25 @@ async function tour(page) {
 
   await tab(page, 'Главная');
   await stop('Главная');
+  // У ближайшего платежа есть ссылка учреждения: «Оплатить» открывает кабинет (внешнее окно подменено),
+  // после возврата — «Вы оплатили?».
+  await page.evaluate(() => { window.open = () => null; });
   await page.locator('.pay-card').getByRole('button', { name: 'Оплатить' }).click();
-  await stop('Главная → Оплатить');
+  await page.evaluate(() => {
+    const set = (v) => Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
+    set('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    set('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await stop('Главная → Оплатить → «Вы оплатили?»');
+  await dlg(page).getByRole('button', { name: 'Нет' }).click();
+  await page.locator('[aria-labelledby="sec-Скоро-и-просрочено"] .row').first().click();
+  await dlg(page).getByRole('button', { name: 'Отметить оплаченным' }).click();
+  await stop('Главная → Отметить оплаченным');
   await dlg(page).getByLabel('Дата оплаты').fill('2030-01-01');
   await dlg(page).getByRole('button', { name: 'Отметить оплаченным' }).click();
-  await stop('Главная → Оплатить, ошибка');
+  await stop('Главная → Отметить оплаченным, ошибка');
   await esc(page);
   await page.locator('.pay-card').getByRole('button', { name: 'Напоминание' }).click();
   await stop('Главная → Напоминание');

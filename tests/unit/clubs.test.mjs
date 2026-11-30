@@ -202,3 +202,41 @@ test('расписание дня: по времени, с отметками, �
   assert.deepEqual(day.map((x) => [x.time, x.club.title, x.status]), [['15:30', 'Английский', null], ['18:00', 'Шахматы', 'present']]);
   assert.deepEqual(lessonsOn('2026-11-27', data(store)), []);
 });
+
+test('Н1: смена даты начала и дня оплаты — нет платежей раньше начала, сроки пересчитаны', async () => {
+  const { store, child } = await setup();
+  const club = await store.transact((tx) => createClub(tx, chess(child.id, { title: 'Танцы', startDate: '2026-11-20', payDay: 5, price: 250000 }), '2026-11-26'));
+  const due = () => Object.fromEntries(store.all('payments').filter((p) => p.clubId === club.id).map((p) => [p.clubMonth, p.dueDate]));
+  assert.deepEqual(due(), { '2026-11': '2026-11-20', '2026-12': '2026-12-05', '2027-01': '2027-01-05' });
+
+  await store.transact((tx) => {
+    updateClub(tx, club.id, { startDate: '2026-12-10', payDay: 15 });
+    ensureAllClubPayments(tx, '2026-11-26');
+  });
+  assert.deepEqual(due(), { '2026-12': '2026-12-15', '2027-01': '2027-01-15' }, 'ноябрь удалён, сроки по новому дню');
+  assert.equal(store.snapshot().payments.find((p) => p.clubMonth === '2026-11').deletedAt !== null, true, 'удаление мягкое');
+
+  // Старт сдвинули на 20 декабря при дне оплаты 15-е: декабрьский срок — 20-е.
+  await store.transact((tx) => updateClub(tx, club.id, { startDate: '2026-12-20' }));
+  assert.deepEqual(due(), { '2026-12': '2026-12-20', '2027-01': '2027-01-15' });
+
+  // Старт снова раньше: недостающий ноябрь досоздаётся, без дублей.
+  await store.transact((tx) => {
+    updateClub(tx, club.id, { startDate: '2026-11-03' });
+    ensureAllClubPayments(tx, '2026-11-26');
+  });
+  assert.deepEqual(due(), { '2026-11': '2026-11-15', '2026-12': '2026-12-15', '2027-01': '2027-01-15' });
+});
+
+test('Н1: оплаченные автоплатежи при смене даты начала не трогаются; пакет переносит срок', async () => {
+  const { store, child } = await setup();
+  const club = await store.transact((tx) => createClub(tx, chess(child.id, { startDate: '2026-11-03' }), '2026-11-26'));
+  const nov = store.all('payments').find((p) => p.clubMonth === '2026-11');
+  await store.transact((tx) => markPaid(tx, nov.id, '2026-11-05'));
+  await store.transact((tx) => updateClub(tx, club.id, { startDate: '2026-12-01' }));
+  assert.equal(store.get('payments', nov.id).dueDate, '2026-11-05', 'оплаченный остался как был');
+
+  const pack = await store.transact((tx) => createClub(tx, { childId: child.id, title: 'Лепка', payType: 'package', price: 100000, packageSize: 4, startDate: '2026-11-02', schedule: [{ weekday: 1, time: '10:00' }] }, '2026-11-26'));
+  await store.transact((tx) => updateClub(tx, pack.id, { startDate: '2026-12-07' }));
+  assert.deepEqual(store.all('payments').filter((p) => p.clubId === pack.id).map((p) => p.dueDate), ['2026-12-07']);
+});

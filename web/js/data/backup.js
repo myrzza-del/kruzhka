@@ -3,6 +3,7 @@
 // Восстановление проверяет версию схемы, все поля, типы, длину строк и ссылки;
 // при любой ошибке данные не меняются.
 
+import { isDateString } from '../core/dates.js';
 import { migrate, validateState } from './schema.js';
 
 export const BACKUP_APP = 'kruzhka';
@@ -48,7 +49,9 @@ export function parseBackup(text) {
   const extra = Object.keys(raw).filter((k) => !allowed.has(k));
   if (extra.length) throw new BackupError('Файл копии содержит лишние данные.', extra);
   if (raw.format !== BACKUP_FORMAT) throw new BackupError('Неизвестный формат резервной копии.');
-  if (typeof raw.exportedAt !== 'string' || Number.isNaN(Date.parse(raw.exportedAt))) {
+  // Дата создания — отметка времени ISO с годом 1900–2200 (как все даты приложения).
+  if (typeof raw.exportedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(raw.exportedAt)
+    || Number.isNaN(Date.parse(raw.exportedAt)) || !isDateString(raw.exportedAt.slice(0, 10))) {
     throw new BackupError('Файл копии повреждён: нет даты создания.');
   }
   if (raw.appVersion !== undefined && (typeof raw.appVersion !== 'string' || raw.appVersion.length > 20)) {
@@ -64,4 +67,22 @@ export function parseBackup(text) {
   const errors = validateState(data);
   if (errors.length) throw new BackupError('Файл копии повреждён: данные не прошли проверку.', errors);
   return { data, exportedAt: raw.exportedAt };
+}
+
+const DAY_MS = 86_400_000;
+export const BACKUP_HINT_DAYS = 30;
+
+/**
+ * Подсказка через 30 дней без копии. Отсчёт — от последней копии, а если копий
+ * не было — от первой записи. Пустому приложению подсказка не нужна.
+ */
+export function needsBackupHint(snapshot, now) {
+  let from = snapshot.settings.lastBackupAt;
+  if (!from) {
+    const stamps = ['children', 'institutions', 'clubs', 'payments', 'attendance']
+      .flatMap((c) => snapshot[c].map((r) => r.createdAt));
+    if (stamps.length === 0) return false;
+    from = stamps.sort()[0];
+  }
+  return now.getTime() - Date.parse(from) >= BACKUP_HINT_DAYS * DAY_MS;
 }

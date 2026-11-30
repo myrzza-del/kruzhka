@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BackupError, makeBackup, MAX_BACKUP_BYTES, parseBackup } from '../../web/js/data/backup.js';
+import { BackupError, makeBackup, MAX_BACKUP_BYTES, needsBackupHint, parseBackup } from '../../web/js/data/backup.js';
 import { addDemoData, isEmpty } from '../../web/js/data/demo.js';
 import { emptyState, SCHEMA_VERSION } from '../../web/js/data/schema.js';
 import { createStore } from '../../web/js/data/store.js';
-import { needsBackupHint } from '../../web/js/screens/dataBlocks.js';
 import { fakeClock, memoryStorage } from './fixtures.mjs';
 
 async function filled() {
@@ -120,4 +119,23 @@ test('подсказка о копии: через 30 дней от послед
   snap.settings.lastBackupAt = '2026-12-20T07:00:00.000Z';
   assert.equal(needsBackupHint(snap, at('2026-12-26T07:00:00Z')), false, 'копия была недавно');
   assert.equal(needsBackupHint(snap, at('2027-01-19T07:00:00Z')), true);
+});
+
+test('Н3: дата создания копии вне 1900–2200 или не ISO — понятный отказ, а не сбой', async () => {
+  const { store } = await filled();
+  for (const exportedAt of ['1000-01-01T00:00:00.000Z', '2300-01-01T00:00:00.000Z', '2026-11-26', 'Thu Nov 26 2026']) {
+    rejects(file(store.snapshot(), { exportedAt }), /нет даты создания/);
+  }
+});
+
+test('Н4, Н5: проверки полей — длинная кириллическая ссылка и год вне диапазона', async () => {
+  const { urlError, dateError } = await import('../../web/js/ui/validate.js');
+  assert.equal(urlError(''), null);
+  assert.equal(urlError('https://example.ru/' + 'я'.repeat(400)), 'Ссылка слишком длинная', '418 символов, после кодирования > 2000');
+  assert.equal(urlError('https://example.ru/' + 'я'.repeat(100)), null);
+  assert.equal(urlError('javascript:alert(1)'), 'Ссылка должна начинаться с http:// или https://');
+  assert.equal(dateError('2300-01-01', 'Укажите срок'), 'Год от 1900 до 2200');
+  assert.equal(dateError('1899-12-31', 'Укажите срок'), 'Год от 1900 до 2200');
+  assert.equal(dateError('', 'Укажите срок'), 'Укажите срок');
+  assert.equal(dateError('2026-12-05', 'Укажите срок'), null);
 });

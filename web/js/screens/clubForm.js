@@ -2,7 +2,7 @@
 // не меняется), цена, день оплаты 1–28 (абонемент), занятий в пакете 1–99 (пакет),
 // дата начала, график с временем для каждого выбранного дня.
 
-import { isDateString, isTimeString } from '../core/dates.js';
+import { isTimeString } from '../core/dates.js';
 import { formatMoney, MAX_AMOUNT, parseMoney } from '../core/money.js';
 import { createClub, ensureClubPayments, updateClub } from '../domain/actions.js';
 import { isActive } from '../domain/clubs.js';
@@ -11,6 +11,7 @@ import { h } from '../ui/dom.js';
 import { makeForm, radioField, selectField, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
+import { dateError } from '../ui/validate.js';
 import { openChildForm } from './childForm.js';
 
 const len = (s) => [...s.trim()].length;
@@ -29,7 +30,8 @@ export function validateClub(v) {
   }
   if (v.payType === 'month' && !intIn(v.payDay, 1, 28)) errors.payDay = 'День оплаты от 1 до 28';
   if (v.payType === 'package' && !intIn(v.packageSize, 1, 99)) errors.packageSize = 'Занятий в пакете от 1 до 99';
-  if (!isDateString(v.startDate)) errors.startDate = 'Укажите дату начала';
+  const start = dateError(v.startDate, 'Укажите дату начала');
+  if (start) errors.startDate = start;
   if (v.schedule.length === 0) errors.schedule = 'Выберите хотя бы один день';
   else if (v.schedule.some((s) => !isTimeString(s.time))) errors.schedule = 'Укажите время для каждого выбранного дня';
   return errors;
