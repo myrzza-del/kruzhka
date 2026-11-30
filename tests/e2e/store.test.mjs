@@ -42,7 +42,7 @@ test('данные сохраняются в localStorage и переживаю�
       }));
       return { childId: child.id, keys: Object.keys(localStorage) };
     });
-    assert.deepEqual(created.keys, ['kruzhka:data']);
+    assert.deepEqual(created.keys.sort(), ['kruzhka:data', 'kruzhka:reminders'], 'данные и служебное состояние напоминаний');
 
     await reload(page);
     const after = await page.evaluate(async () => {

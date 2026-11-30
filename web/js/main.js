@@ -30,7 +30,10 @@ async function start() {
       'Не удалось прочитать сохранённые данные. Они отложены отдельно, приложение открыто пустым.');
   }
   let onPermissionChange = () => {};
-  const background = createBackground({ store, platform, onPermissionChange: (p) => onPermissionChange(p) });
+  let onMissed = () => {};
+  const background = createBackground({
+    store, platform, onPermissionChange: (p) => onPermissionChange(p), onMissed: (l) => onMissed(l),
+  });
   setBackground(background);
   background.start();
   const ctx = createContext({ store, platform, background });
@@ -71,6 +74,12 @@ async function start() {
   ctx.openTab = showTab;
   ctx.rerender = render;
   onPermissionChange = () => { if (main.isConnected) render(); };
+  // В3: напоминания за сегодня, наступившие при закрытом приложении, — блоком на Главной.
+  onMissed = (list) => {
+    const known = new Set(ctx.missed.map((t) => t.id));
+    ctx.missed.push(...list.filter((t) => !known.has(t.id)));
+    if (main.isConnected) render();
+  };
 
   function onBack() {
     const action = backAction({ layers: layerCount(), tab: state.tab });

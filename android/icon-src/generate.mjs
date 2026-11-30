@@ -18,7 +18,8 @@ export const WHITE = '#FFFFFFFF';
 export const BODY_WITH_CHECK = 'M34,38H66V66A8,8 0 0 1 58,74H42A8,8 0 0 1 34,66Z'
   + 'M41,55.5L45,51.5L49,55.5L57,47.5L61,51.5L49,63.5Z';
 /** Ручка. */
-export const HANDLE = 'M66,44H70A9,9 0 0 1 70,62H66V57H70A4,4 0 0 0 70,49H66Z';
+/** Ручка; заходит в корпус на 2 единицы, чтобы на стыке не было светлого шва. */
+export const HANDLE = 'M64,44H70A9,9 0 0 1 70,62H64V57H70A4,4 0 0 0 70,49H64Z';
 /** Пар — три линии. */
 export const STEAM = 'M42,33C40,30.5 44,28.5 42,26M50,33C48,30.5 52,28.5 50,26M58,33C56,30.5 60,28.5 58,26';
 export const STEAM_WIDTH = 2.6;

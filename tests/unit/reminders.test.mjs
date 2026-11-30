@@ -26,6 +26,9 @@ function memNotifications(permission = 'granted') {
     async getPending() { return [...pending.values()]; },
     async schedule(tasks) { for (const t of tasks) pending.set(t.id, t); },
     async cancel(ids) { for (const id of ids) pending.delete(id); },
+    delivered: new Set(),
+    async getDeliveredIds() { return [...this.delivered]; },
+    async removeDelivered(keep) { const k = new Set(keep); for (const id of [...this.delivered]) if (!k.has(id)) this.delivered.delete(id); },
   };
 }
 
@@ -109,7 +112,7 @@ async function world() {
   const store = createStore({ storage, clock });
   await store.load();
   const notifications = memNotifications();
-  const platform = { notifications, onResume() {} };
+  const platform = { notifications, storage: memoryStorage(), onResume() {} };
   const bg = createBackground({ store, platform, clock });
   await bg.start();
   await store.transact((tx) => tx.updateSettings({ remindersEnabled: true }));
@@ -189,7 +192,7 @@ test('вопрос 54: без разрешения задачи не ставя�
   await store.load();
   const notifications = memNotifications('prompt'); // новый телефон после восстановления копии
   const changes = [];
-  const bg = createBackground({ store, platform: { notifications, onResume() {} }, clock, onPermissionChange: (p) => changes.push(p) });
+  const bg = createBackground({ store, platform: { notifications, storage: memoryStorage(), onResume() {} }, clock, onPermissionChange: (p) => changes.push(p) });
   await bg.start();
   await store.transact((tx) => tx.updateSettings({ remindersEnabled: true }));
   const child = await store.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
@@ -211,4 +214,107 @@ test('вопрос 54: без разрешения задачи не ставя�
   await bg.refresh();
   assert.equal(notifications.pending.size, 0);
   assert.deepEqual(changes, ['granted', 'denied']);
+});
+
+/** Ошибки фоновой работы уходят в console.error — в этих тестах их быть не должно. */
+function watchErrors() {
+  const errors = [];
+  const orig = console.error;
+  console.error = (...a) => errors.push(a.map(String).join(' '));
+  return { errors, stop: () => { console.error = orig; } };
+}
+
+async function world2({ clockIso = '2026-12-05T07:00:00.000Z' } = {}) {
+  const storage = memoryStorage();
+  const clock = fakeClock(clockIso); // 10:00 по Москве
+  const store = createStore({ storage, clock });
+  await store.load();
+  const notifications = memNotifications();
+  const missed = [];
+  const platform = { notifications, storage, onResume() {} };
+  const bg = createBackground({ store, platform, clock, onMissed: (l) => missed.push(...l) });
+  await bg.start();
+  await store.transact((tx) => tx.updateSettings({ remindersEnabled: true, reminderTime: '19:00' }));
+  const child = await store.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+  const pay = await store.transact((tx) => tx.create('payments', { title: 'Питание', childId: child.id, category: 'school_meals', amount: 10050, dueDate: '2026-12-05' }));
+  await bg.idle();
+  return { store, bg, notifications, clock, pay, missed, storage, platform };
+}
+
+test('В1: при запуске задачи ставятся заново, даже если плагин «помнит» их', async () => {
+  const w = watchErrors();
+  try {
+    const { bg, notifications } = await world2();
+    const calls = [];
+    const orig = notifications.schedule.bind(notifications);
+    notifications.schedule = async (tasks) => { calls.push(tasks.map((t) => t.id)); return orig(tasks); };
+    await bg.syncReminders();
+    assert.deepEqual(calls, [], 'обычная сверка: всё уже стоит — ничего не ставим');
+    await bg.refresh();
+    assert.equal(calls.length, 1, 'запуск или возврат: ставим всё заново');
+    assert.equal(calls[0].length, notifications.pending.size);
+    assert.deepEqual(w.errors, []);
+  } finally {
+    w.stop();
+  }
+});
+
+test('М8: наступившее сегодня напоминание после смены времени второй раз не ставится', async () => {
+  const w = watchErrors();
+  try {
+    const { store, bg, notifications, clock } = await world2();
+    assert.ok([...notifications.pending.values()].some((t) => t.at === '2026-12-05T19:00'));
+    clock.set('2026-12-05T16:30:00.000Z'); // 19:30 — напоминание «сегодня» уже пришло
+    await bg.syncReminders();
+    await store.transact((tx) => tx.updateSettings({ reminderTime: '21:00' }));
+    await bg.idle();
+    const today = [...notifications.pending.values()].filter((t) => t.at.startsWith('2026-12-05'));
+    assert.deepEqual(today, [], 'второго «сегодня» в 21:00 нет');
+    assert.ok([...notifications.pending.values()].some((t) => t.at === '2026-12-06T21:00'), 'просрочка завтра — по новому времени');
+    assert.deepEqual(w.errors, []);
+  } finally {
+    w.stop();
+  }
+});
+
+test('В3: напоминание за сегодня, наступившее при закрытом приложении, показывается при запуске', async () => {
+  const w = watchErrors();
+  try {
+    const { bg, clock, missed, notifications, pay } = await world2();
+    clock.set('2026-12-05T17:00:00.000Z'); // 20:00 — приложение открыли после 19:00
+    await bg.refresh();
+    assert.equal(missed.length, 1);
+    assert.equal(missed[0].paymentId, pay.id);
+    assert.equal(missed[0].at, '2026-12-05T19:00');
+    assert.match(missed[0].text, /Питание · сегодня/);
+    await bg.refresh();
+    assert.equal(missed.length, 1, 'повторно не показывается');
+    // Если уведомление ещё в шторке — пользователь его видит, на Главной не дублируем.
+    const w2 = await world2();
+    w2.notifications.delivered.add([...w2.notifications.pending.values()].find((t) => t.at === '2026-12-05T19:00').id);
+    w2.clock.set('2026-12-05T17:00:00.000Z');
+    await w2.bg.refresh();
+    assert.deepEqual(w2.missed, []);
+    void notifications;
+    assert.deepEqual(w.errors, []);
+  } finally {
+    w.stop();
+  }
+});
+
+test('М6: после оплаты уведомление убирается из шторки', async () => {
+  const w = watchErrors();
+  try {
+    const { store, bg, notifications, pay } = await world2();
+    const id = [...notifications.pending.values()].find((t) => t.at === '2026-12-05T19:00').id;
+    notifications.delivered.add(id);
+    await bg.syncReminders();
+    assert.ok(notifications.delivered.has(id), 'пока не оплачено — остаётся');
+    await store.transact((tx) => markPaid(tx, pay.id, '2026-12-05'));
+    await bg.idle();
+    assert.equal(notifications.delivered.has(id), false);
+    assert.deepEqual(w.errors, []);
+  } finally {
+    w.stop();
+  }
 });

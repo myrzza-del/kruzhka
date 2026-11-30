@@ -25,9 +25,13 @@
 подставив свою версию build-tools (например, `36.0.0`):
 
 ```
-set JBR=C:\Program Files\Android\Android Studio\jbr\bin
+set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr
+set JBR=%JAVA_HOME%\bin
 set BT=%LOCALAPPDATA%\Android\Sdk\build-tools\36.0.0
 ```
+
+`JAVA_HOME` нужен программе `apksigner.bat`: без него она может не найти Java.
+Эти строки действуют, пока открыто окно командной строки — в новом окне задайте их снова.
 
 ## 2. Создать ключ (один раз)
 
@@ -39,11 +43,14 @@ cd /d C:\kruzhka-key
 "%JBR%\keytool.exe" -genkeypair -v -keystore kruzhka-release.jks -alias kruzhka -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Программа спросит:
-1. **Пароль хранилища ключей** — придумайте надёжный, введите дважды (символы на экране не видны — так и задумано).
-2. Имя и фамилию, организацию, подразделение, город, регион, код страны (`RU`) — эти данные будут
-   видны в сертификате приложения.
-3. Подтверждение — `да` (или `yes`).
+Программа спрашивает **по-английски**:
+1. `Enter keystore password` — **пароль**: придумайте надёжный, **только латинские буквы, цифры и знаки**
+   (кириллица в пароле потом не прочитается при сборке). Введите дважды; символы на экране не видны — так и задумано.
+   Это один пароль и для хранилища, и для ключа — отдельно пароль ключа не спросят.
+2. `What is your first and last name?` и далее организация, подразделение, город, регион, код страны (`RU`) —
+   эти данные будут видны в сертификате приложения. **Пишите латиницей** (например, `Irina Gudilina`):
+   кириллица в командной строке Windows может исказиться. Можно оставлять поля пустыми (Enter).
+3. `Is CN=… correct?` — ответьте **`yes`** (ответ «да» программа не понимает и спросит всё заново).
 
 Получится файл `C:\kruzhka-key\kruzhka-release.jks`. Сразу сделайте копии и сохраните пароль.
 
@@ -84,12 +91,21 @@ certutil -hashfile app-release.aab SHA256
 
 ```
 storeFile=C:/kruzhka-key/kruzhka-release.jks
-storePassword=ПАРОЛЬ_ХРАНИЛИЩА
+storePassword=ВАШ_ПАРОЛЬ
 keyAlias=kruzhka
-keyPassword=ПАРОЛЬ_КЛЮЧА
+keyPassword=ВАШ_ПАРОЛЬ
 ```
 
-Затем `npm ci` и `npm run android:release`. Подписанные файлы появятся в
+(`storePassword` и `keyPassword` — один и тот же пароль из шага 2.) Затем в папке проекта:
+
+```
+npm ci
+npx cap sync android
+cd android
+gradlew.bat assembleRelease bundleRelease
+```
+
+(`npm run android:release` в Windows не подойдёт — он рассчитан на Linux и macOS.) Подписанные файлы появятся в
 `android\app\build\outputs\apk\release\app-release.apk` и `android\app\build\outputs\bundle\release\app-release.aab`.
 Файл `keystore.properties` в git не попадёт.
 

@@ -19,7 +19,8 @@ async function saveBackup(ctx) {
   try {
     const now = ctx.now();
     const text = makeBackup(ctx.store.snapshot(), { exportedAt: now.toISOString(), appVersion: APP_VERSION });
-    await ctx.platform.shareFile({ name: backupFileName(ctx.today()), text, mime: 'application/json' });
+    const { shared } = await ctx.platform.shareFile({ name: backupFileName(ctx.today()), text, mime: 'application/json' });
+    if (!shared) return; // окно «Поделиться» закрыли без выбора — это не ошибка
     await ctx.act((tx) => tx.updateSettings({ lastBackupAt: ctx.now().toISOString() }), 'Резервная копия сохранена');
   } catch (e) {
     reportError(e, 'Не удалось сохранить резервную копию.');
@@ -75,6 +76,7 @@ async function wipeAll(ctx) {
   if (!second) return;
   try {
     await ctx.store.reset();
+    await ctx.platform.clearSharedFiles(); // файлы копии с данными детей во временной папке
     await ctx.background.syncReminders();
     showToast('Все данные стёрты');
   } catch (e) {
@@ -117,7 +119,8 @@ export function renderDataBlocks(ctx) {
   const settings = ctx.store.settings();
   const last = lastBackupText(settings);
   const fileInput = h('input', {
-    type: 'file', accept: 'application/json,.json', hidden: true, 'data-role': 'restore-input', 'aria-label': 'Файл резервной копии',
+    // Без accept: мессенджеры отдают копию как text/plain или octet-stream (В6); содержимое проверяется.
+    type: 'file', hidden: true, 'data-role': 'restore-input', 'aria-label': 'Файл резервной копии',
     on: {
       change: (e) => {
         const file = e.target.files?.[0];

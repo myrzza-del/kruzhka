@@ -8,6 +8,7 @@ import { CATEGORY_LABELS, formatDay, formatDayYear, STATUS_LABELS } from '../dom
 import { countdown, paymentStatus } from '../domain/payments.js';
 import { h } from '../ui/dom.js';
 import { closeAllLayers, confirmDialog, openSheet } from '../ui/layers.js';
+import { showToast } from '../ui/toast.js';
 import { openPaymentForm } from './paymentForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
 
@@ -43,17 +44,28 @@ export async function checkPaymentReturn(ctx) {
  * неоплаченного платежа спросить «Вы оплатили?».
  * @returns {boolean} открыт ли кабинет
  */
-export function openCabinet(ctx, p) {
+export function hasCabinet(ctx, p) {
+  return cabinetUrlOf(ctx, p) !== null;
+}
+
+/**
+ * Открывает кабинет оплаты. «Вы оплатили?» спрашивается только если ссылка
+ * действительно открылась (находка В4: без браузера — понятное сообщение).
+ * @returns {Promise<boolean>}
+ */
+export async function openCabinet(ctx, p) {
   const url = cabinetUrlOf(ctx, p);
   if (!url) return false;
   try {
-    ctx.platform.openUrl(url);
-    awaitingReturn = p.paidDate === null ? p.id : null;
-    return true;
+    if (await ctx.platform.openUrl(url)) {
+      awaitingReturn = p.paidDate === null ? p.id : null;
+      return true;
+    }
+    showToast('Не удалось открыть ссылку. Проверьте, есть ли на телефоне браузер.');
   } catch (e) {
     reportError(e, 'Не удалось открыть ссылку.');
-    return false;
   }
+  return false;
 }
 
 function detail(label, value) {

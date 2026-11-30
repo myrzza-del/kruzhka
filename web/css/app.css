@@ -384,3 +384,12 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .empty__text, .empty__title, .screen__hello, .strip__text, .policy__p, .field__label, .toast, .block__note, .hint {
   overflow-wrap: anywhere;
 }
+
+/* ---- F2: напоминания за сегодня (В3) и безопасные зоны экрана (В5) ---- */
+.missed { display: grid; gap: 8px; border-left: 6px solid var(--warn); }
+.missed .block__title { margin: 0; }
+/* Android 16+ рисует приложение от края до края: отступы под строку состояния
+   и полосу жестов (viewport-fit=cover в index.html). */
+.app__main { padding-top: calc(16px + env(safe-area-inset-top)); padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
+.welcome { padding-top: calc(48px + env(safe-area-inset-top)); }
+.sheet { max-height: calc(90vh - env(safe-area-inset-top)); }

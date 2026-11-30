@@ -90,7 +90,21 @@ export function createStore({ storage, clock = () => new Date(), idGen = newId }
    * Атомарное изменение. fn получает объект tx с методами create, update,
    * softDelete, remove, updateSettings. Возвращает результат fn.
    */
-  async function transact(fn) {
+  // Изменения выполняются строго по очереди: запись на Android асинхронная (мост
+  // Capacitor), и без очереди второе изменение взяло бы состояние до первого — и первое
+  // потерялось бы (найдено на стенде с настоящим мостом).
+  let chain = Promise.resolve();
+  function serial(job) {
+    const run = chain.then(job);
+    chain = run.catch(() => {});
+    return run;
+  }
+
+  function transact(fn) {
+    return serial(() => transactNow(fn));
+  }
+
+  async function transactNow(fn) {
     requireLoaded();
     const draft = structuredClone(state);
     const tx = makeTx(draft);
@@ -167,7 +181,11 @@ export function createStore({ storage, clock = () => new Date(), idGen = newId }
    * Заменяет все данные (восстановление из копии, «Стереть все данные»).
    * Проверка до записи: при ошибке ничего не меняется.
    */
-  async function replaceAll(next) {
+  function replaceAll(next) {
+    return serial(() => replaceAllNow(next));
+  }
+
+  async function replaceAllNow(next) {
     requireLoaded();
     const draft = structuredClone(next);
     const errors = validateState(draft);

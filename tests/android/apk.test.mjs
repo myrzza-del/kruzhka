@@ -92,10 +92,12 @@ test('в APK ровно шесть утверждённых плагинов', (
 test('настройки Capacitor внутри APK: отладка WebView и сетевые функции выключены', () => {
   const cfg = JSON.parse(run('unzip', ['-p', APK, 'assets/capacitor.config.json']));
   assert.equal(cfg.appId, 'ru.kruzhka.app');
-  assert.equal(cfg.android.webContentsDebuggingEnabled, false);
+  // Не задано: Capacitor включает отладку WebView только в отладочной сборке (М11).
+  assert.equal(cfg.android.webContentsDebuggingEnabled, undefined);
+  assert.equal(cfg.android.minWebViewVersion, 98, 'structuredClone и др. — Chromium 98+ (М9)');
   assert.equal(cfg.android.allowMixedContent, false);
   assert.equal(cfg.plugins.CapacitorHttp.enabled, false);
-  assert.equal(cfg.server, undefined, 'внешнего адреса для загрузки страниц нет');
+  assert.deepEqual(cfg.server, { errorPath: 'webview-old.html' }, 'внешнего адреса для загрузки страниц нет');
 });
 
 /** Таблица ресурсов: имя → файлы. В релизе пути сокращаются (res/BW.xml), имена — нет. */

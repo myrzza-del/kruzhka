@@ -265,9 +265,9 @@ describe('адаптер платформы', () => {
         const p = getPlatform();
         const rejected = [];
         for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'file:///x']) {
-          try { p.openUrl(bad); } catch { rejected.push(bad); }
+          try { await p.openUrl(bad); } catch { rejected.push(bad); }
         }
-        p.openUrl('https://example.ru/pay');
+        await p.openUrl('https://example.ru/pay');
         return { opened, rejected };
       });
       assert.equal(result.rejected.length, 3);

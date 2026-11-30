@@ -184,3 +184,30 @@ test('подписчики узнают об изменениях', async () => 
   await addChild(store, 'Петя');
   assert.equal(calls, 1);
 });
+
+test('одновременные изменения не теряются при медленной записи (как на Android через мост)', async () => {
+  const storage = memoryStorage();
+  const slowSet = storage.set.bind(storage);
+  storage.set = async (k, v) => { await new Promise((r) => setTimeout(r, 5)); return slowSet(k, v); };
+  const store = createStore({ storage, clock: fakeClock() });
+  await store.load();
+  await Promise.all([
+    store.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' })),
+    store.transact((tx) => tx.create('children', { name: 'Петя', kind: 'school' })),
+    store.transact((tx) => tx.updateSettings({ onboarded: true })),
+  ]);
+  assert.deepEqual(store.all('children').map((c) => c.name).sort(), ['Маша', 'Петя']);
+  assert.equal(store.settings().onboarded, true);
+  const saved = JSON.parse(storage.map.get('data'));
+  assert.equal(saved.children.length, 2, 'на диске оба ребёнка');
+  assert.equal(saved.settings.onboarded, true);
+});
+
+test('ошибка одного изменения не останавливает очередь', async () => {
+  const { store } = await freshStore();
+  const bad = store.transact((tx) => tx.create('children', { name: '', kind: 'school' }));
+  const good = store.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+  await assert.rejects(bad);
+  await good;
+  assert.deepEqual(store.all('children').map((c) => c.name), ['Маша']);
+});

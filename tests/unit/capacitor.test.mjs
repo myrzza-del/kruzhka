@@ -3,15 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CHANNEL_ID, createCapacitorPlatform, fromNativeNotification, localDateTimeToDate, mapPermission, toNativeNotification,
+  androidMajor, CHANNEL_ID, createCapacitorPlatform, exactAllowed, fromNativeNotification, localDateTimeToDate, mapPermission, toNativeNotification,
 } from '../../web/js/platform/capacitor.js';
 import { isNative } from '../../web/js/platform/index.js';
 import { syncTasks } from '../../web/js/domain/reminders.js';
 
 process.env.TZ = 'Europe/Moscow';
 
-/** Поддельный мост: registerPlugin возвращает объекты, которые записывают вызовы. */
-function fakeCapacitor({ permission = 'prompt' } = {}) {
+/** Поддельный мост устроен как настоящий: плагины — в Capacitor.Plugins (registerPlugin нет). */
+function fakeCapacitor({ permission = 'prompt', openCompleted = true, shareError = null, cacheFiles = [], delivered = [] } = {}) {
   const calls = [];
   const listeners = {};
   const prefs = new Map();
@@ -36,6 +36,8 @@ function fakeCapacitor({ permission = 'prompt' } = {}) {
       }),
       cancel: rec('LocalNotifications', 'cancel', async ({ notifications }) => { for (const n of notifications) pending.delete(n.id); }),
       // Плагин возвращает время в своём виде — адаптер на него не опирается.
+      getDeliveredNotifications: rec('LocalNotifications', 'getDeliveredNotifications', async () => ({ notifications: delivered.map((id) => ({ id })) })),
+      removeDeliveredNotificationsById: rec('LocalNotifications', 'removeDeliveredNotificationsById'),
       getPending: rec('LocalNotifications', 'getPending', async () => ({
         notifications: [...pending.values()].map((n) => ({ ...n, schedule: { at: 'Fri Dec 04 19:00:00 GMT+03:00 2026' } })),
       })),
@@ -45,14 +47,18 @@ function fakeCapacitor({ permission = 'prompt' } = {}) {
       exitApp: rec('App', 'exitApp'),
       addListener: (event, fn) => { (listeners[event] ??= []).push(fn); },
     },
-    Share: { share: rec('Share', 'share') },
-    Filesystem: { writeFile: rec('Filesystem', 'writeFile', async ({ path }) => ({ uri: `file:///cache/${path}` })) },
-    AppLauncher: { openUrl: rec('AppLauncher', 'openUrl', async () => ({ completed: true })) },
+    Share: { share: rec('Share', 'share', async () => { if (shareError) throw new Error(shareError); return {}; }) },
+    Filesystem: {
+      writeFile: rec('Filesystem', 'writeFile', async ({ path }) => ({ uri: `file:///cache/${path}` })),
+      readdir: rec('Filesystem', 'readdir', async () => ({ files: cacheFiles.map((name) => ({ name, type: 'file' })) })),
+      deleteFile: rec('Filesystem', 'deleteFile'),
+    },
+    AppLauncher: { openUrl: rec('AppLauncher', 'openUrl', async () => ({ completed: openCompleted })) },
   };
   return {
     calls, listeners, prefs, pending,
     emit: (event, data) => (listeners[event] ?? []).forEach((fn) => fn(data)),
-    cap: { isNativePlatform: () => true, registerPlugin: (name) => plugins[name] },
+    cap: { isNativePlatform: () => true, Plugins: plugins },
   };
 }
 
@@ -69,7 +75,7 @@ test('время напоминания — местное: 19:00 по Моск�
   assert.throws(() => localDateTimeToDate('2026-12-04 19:00'));
 });
 
-test('раздел 10: без точных будильников, allowWhileIdle, канал, значок, платёж в extra', () => {
+test('раздел 10: без точных будильников (по умолчанию), allowWhileIdle, канал, значок, платёж в extra', () => {
   const n = toNativeNotification(TASK);
   assert.equal(n.isExactNotification, false, 'иначе плагин на Android 12+ просит разрешение на точные будильники');
   assert.deepEqual(n.schedule, { at: '2026-12-04T16:00:00.000Z', allowWhileIdle: true });
@@ -130,10 +136,10 @@ test('разрешение спрашивается только по вызов
 test('кабинет — во внешнем браузере через AppLauncher; только http/https', async () => {
   const f = fakeCapacitor();
   const p = createCapacitorPlatform(f.cap);
-  await p.openUrl(' https://pay.example.ru/kab ');
+  assert.equal(await p.openUrl(' https://pay.example.ru/kab '), true);
   assert.deepEqual(f.calls.at(-1), ['AppLauncher', 'openUrl', { url: 'https://pay.example.ru/kab' }]);
   for (const bad of ['javascript:alert(1)', 'intent://x#Intent;end', 'file:///sdcard/x', 'content://x']) {
-    assert.throws(() => p.openUrl(bad), /только http или https/, bad);
+    await assert.rejects(p.openUrl(bad), /только http или https/, bad);
   }
   assert.equal(f.calls.filter((c) => c[0] === 'AppLauncher').length, 1);
 });
@@ -141,7 +147,7 @@ test('кабинет — во внешнем браузере через AppLaun
 test('резервная копия: файл во временной папке → «Поделиться»', async () => {
   const f = fakeCapacitor();
   const p = createCapacitorPlatform(f.cap);
-  await p.shareFile({ name: 'kruzhka-backup-2026-11-26.json', text: '{"app":"kruzhka"}' });
+  assert.deepEqual(await p.shareFile({ name: 'kruzhka-backup-2026-11-26.json', text: '{"app":"kruzhka"}' }), { shared: true });
   assert.deepEqual(f.calls.slice(-2), [
     ['Filesystem', 'writeFile', { path: 'kruzhka-backup-2026-11-26.json', data: '{"app":"kruzhka"}', directory: 'CACHE', encoding: 'utf8' }],
     ['Share', 'share', { title: 'kruzhka-backup-2026-11-26.json', files: ['file:///cache/kruzhka-backup-2026-11-26.json'], dialogTitle: 'Сохранить резервную копию' }],
@@ -163,4 +169,50 @@ test('«Назад», возврат в приложение, нажатие н�
   await p.exitApp();
   assert.deepEqual(seen, ['back', 'resume', 'tap p1']);
   assert.deepEqual(f.calls.at(-1).slice(0, 2), ['App', 'exitApp']);
+});
+
+test('К1: адаптер берёт плагины из Capacitor.Plugins; без плагина — понятная ошибка', () => {
+  assert.throws(() => createCapacitorPlatform({ isNativePlatform: () => true, Plugins: {} }), /Плагин Preferences недоступен/);
+  assert.throws(() => createCapacitorPlatform({ isNativePlatform: () => true, registerPlugin: () => ({}) }), /недоступен/,
+    'registerPlugin в приложении нет — опираться на него нельзя');
+});
+
+test('В2: точные будильники только на Android 8–11', () => {
+  const ua = (v) => `Mozilla/5.0 (Linux; Android ${v}; HONOR) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36`;
+  assert.equal(androidMajor(ua(17)), 17);
+  for (const v of [8, 9, 10, 11]) assert.equal(exactAllowed(ua(v)), true, `Android ${v}`);
+  for (const v of [12, 13, 16, 17]) assert.equal(exactAllowed(ua(v)), false, `Android ${v}`);
+  assert.equal(exactAllowed('Mozilla/5.0 (X11; Linux x86_64)'), false, 'не Android — неточные');
+  const f = fakeCapacitor();
+  const old = createCapacitorPlatform(f.cap, { userAgent: ua(11) });
+  const fresh = createCapacitorPlatform(f.cap, { userAgent: ua(17) });
+  assert.equal(old.notifications.exact, true);
+  assert.equal(fresh.notifications.exact, false);
+  assert.equal(toNativeNotification(TASK, { exact: true }).isExactNotification, true);
+});
+
+test('В4: ссылку нечем открыть — openUrl возвращает false', async () => {
+  const p = createCapacitorPlatform(fakeCapacitor({ openCompleted: false }).cap);
+  assert.equal(await p.openUrl('https://pay.example.ru/'), false);
+});
+
+test('М5: отмена «Поделиться» — не ошибка; другая ошибка — ошибка', async () => {
+  const cancel = createCapacitorPlatform(fakeCapacitor({ shareError: 'Share canceled' }).cap);
+  assert.deepEqual(await cancel.shareFile({ name: 'kruzhka-backup-2026-11-26.json', text: '{}' }), { shared: false });
+  const broken = createCapacitorPlatform(fakeCapacitor({ shareError: 'No activity found' }).cap);
+  await assert.rejects(broken.shareFile({ name: 'kruzhka-backup-2026-11-26.json', text: '{}' }), /No activity/);
+});
+
+test('М4: старые файлы копии удаляются из временной папки; чужие файлы не трогаются', async () => {
+  const f = fakeCapacitor({ cacheFiles: ['kruzhka-backup-2026-10-01.json', 'kruzhka-backup-2026-11-01.json', 'other.tmp'] });
+  const p = createCapacitorPlatform(f.cap);
+  await p.clearSharedFiles();
+  assert.deepEqual(f.calls.filter((c) => c[1] === 'deleteFile').map((c) => c[2].path), ['kruzhka-backup-2026-10-01.json', 'kruzhka-backup-2026-11-01.json']);
+});
+
+test('М6: из шторки убираются уведомления, которых нет в списке нужных', async () => {
+  const f = fakeCapacitor({ delivered: [1, 2, 3] });
+  const p = createCapacitorPlatform(f.cap);
+  await p.notifications.removeDelivered([2]);
+  assert.deepEqual(f.calls.at(-1), ['LocalNotifications', 'removeDeliveredNotificationsById', { ids: [1, 3] }]);
 });

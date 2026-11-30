@@ -10,7 +10,7 @@ import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
-import { openCabinet } from './paymentDetails.js';
+import { hasCabinet, openCabinet, openPaymentDetails } from './paymentDetails.js';
 import { paymentButtonRow } from './payments.js';
 
 function childName(ctx, id) {
@@ -37,7 +37,7 @@ function nearestCard(ctx, p, today) {
       h('button', {
         type: 'button', class: 'btn btn--primary', 'data-key': `pay-${p.id}`,
         // Есть ссылка — в кабинет, после возврата «Вы оплатили?»; нет — сразу отметка оплаты.
-        on: { click: () => { if (!openCabinet(ctx, p)) openMarkPaid(ctx, p); } },
+        on: { click: () => { if (hasCabinet(ctx, p)) openCabinet(ctx, p); else openMarkPaid(ctx, p); } },
       }, 'Оплатить'),
       h('button', { type: 'button', class: 'btn btn--ghost', 'data-key': `remind-${p.id}`, on: { click: () => openPaymentReminder(ctx, p) } }, 'Напоминание'),
     ),
@@ -86,6 +86,24 @@ function monthBlock(payments, today) {
     ));
 }
 
+/** В3: напоминания за сегодня, наступившие, пока приложение было закрыто. */
+function missedBlock(ctx) {
+  const list = ctx.missed.filter((t) => ctx.store.get('payments', t.paymentId)?.paidDate === null);
+  if (list.length === 0) return null;
+  return h('section', { class: 'block', 'aria-labelledby': 'sec-missed', 'data-role': 'missed' },
+    h('div', { class: 'card missed' },
+      h('h2', { class: 'block__title', id: 'sec-missed', text: 'Напоминания за сегодня' }),
+      h('ul', { class: 'list' }, list.map((t) => h('li', {},
+        h('button', {
+          type: 'button', class: 'row row--btn', 'data-key': `missed-${t.id}`,
+          on: { click: () => openPaymentDetails(ctx, t.paymentId) },
+        }, h('span', { class: 'row__main' }, h('span', { class: 'row__title', text: t.text })))))),
+      h('button', {
+        type: 'button', class: 'btn btn--ghost btn--wide', 'data-key': 'missed-ok',
+        on: { click: () => { ctx.missed.length = 0; ctx.rerender(); } },
+      }, 'Понятно')));
+}
+
 export function renderHome(ctx) {
   const today = ctx.today();
   const settings = ctx.store.settings();
@@ -111,6 +129,7 @@ export function renderHome(ctx) {
   const lessons = lessonsOn(today, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance') });
 
   return h('section', { class: 'screen', 'data-screen': 'home' }, header,
+    missedBlock(ctx),
     section('Ближайший платёж',
       nearest
         ? [nearestCard(ctx, nearest, today), reminderStrip(ctx, nearest)]

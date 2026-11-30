@@ -68,15 +68,23 @@ const sameTask = (a, b) => a.at === b.at && a.title === b.title && a.text === b.
  * недостающие планирует.
  * @param {{ getPending(): Promise<object[]>, cancel(ids: number[]): Promise<void>, schedule(tasks: object[]): Promise<void> }} notifications
  */
-export async function syncTasks(notifications, plan) {
+export async function syncTasks(notifications, plan, { force = false } = {}) {
   const pending = await notifications.getPending();
   const wanted = new Map(plan.map((t) => [t.id, t]));
   const pendingById = new Map(pending.map((t) => [t.id, t]));
   const cancel = pending.filter((t) => !wanted.has(t.id) || !sameTask(t, wanted.get(t.id))).map((t) => t.id);
-  const schedule = plan.filter((t) => !pendingById.has(t.id) || !sameTask(t, pendingById.get(t.id)));
+  // force: список плагина может обманывать — после перезагрузки телефона без
+  // автозапуска или после «Остановить» будильники Android стёрты, а записи плагина
+  // остались (находка В1). Поэтому при запуске всё ставится заново.
+  const schedule = force ? plan : plan.filter((t) => !pendingById.has(t.id) || !sameTask(t, pendingById.get(t.id)));
   if (cancel.length) await notifications.cancel(cancel);
   if (schedule.length) await notifications.schedule(schedule);
   return { cancelled: cancel, scheduled: schedule.map((t) => t.id) };
+}
+
+/** Номера всех возможных задач по неоплаченным платежам — для уборки шторки. */
+export function liveTaskIds({ payments, settings }) {
+  return payments.flatMap((p) => reminderDates(p, settings).map((d) => taskId(p.id, d)));
 }
 
 /**

@@ -1,17 +1,33 @@
 // Адаптер платформы для Android (Capacitor). Тот же набор методов, что у браузерного
-// адаптера (web.js). Плагины берутся через мост window.Capacitor — без сборки и без
-// npm-пакетов в коде страницы.
+// адаптера (web.js). Плагины берутся из window.Capacitor.Plugins — их объявляет сам
+// Capacitor при запуске (JSExport.getPluginJS); пакет @capacitor/core в страницу
+// не подключён, поэтому Capacitor.registerPlugin в приложении НЕТ (находка К1 проверки F2).
 //
-// Напоминания (раздел 10): только локальные уведомления; без точных будильников
-// (isExactNotification: false — иначе плагин на Android 12+ открывает экран
-// «Будильники и напоминания»); allowWhileIdle: true; нажатие открывает платёж.
+// Напоминания (раздел 10): только локальные уведомления; разрешение на точные
+// будильники не запрашивается. На Android 12+ — неточные (isExactNotification: false,
+// иначе плагин открывает экран «Будильники и напоминания»); на Android 8–11 точные
+// будильники разрешены без запроса — там они точные (решение владельца по В2).
 
 import { safeHttpUrl } from '../core/url.js';
 
 export const CHANNEL_ID = 'payments';
 export const CHANNEL_NAME = 'Напоминания об оплате';
-/** Значок уведомлений (монохромный), добавляется на шаге 6 F2. */
+/** Значок уведомлений (монохромный), drawable/ic_stat_kruzhka. */
 export const SMALL_ICON = 'ic_stat_kruzhka';
+/** Префикс файлов резервной копии во временной папке. */
+export const BACKUP_PREFIX = 'kruzhka-backup-';
+
+/** Основная версия Android из строки WebView или null. */
+export function androidMajor(userAgent = globalThis.navigator?.userAgent ?? '') {
+  const m = /Android (\d+)/.exec(userAgent);
+  return m ? Number(m[1]) : null;
+}
+
+/** Точные будильники без запроса доступны только до Android 12. */
+export function exactAllowed(userAgent) {
+  const v = androidMajor(userAgent);
+  return v !== null && v < 12;
+}
 
 /** «ГГГГ-ММ-ДДTЧЧ:ММ» по местному времени → момент времени. */
 export function localDateTimeToDate(at) {
@@ -22,7 +38,7 @@ export function localDateTimeToDate(at) {
 }
 
 /** Задача приложения → уведомление плагина. */
-export function toNativeNotification(task) {
+export function toNativeNotification(task, { exact = false } = {}) {
   return {
     id: task.id,
     title: task.title,
@@ -30,7 +46,7 @@ export function toNativeNotification(task) {
     channelId: CHANNEL_ID,
     smallIcon: SMALL_ICON,
     schedule: { at: localDateTimeToDate(task.at).toISOString(), allowWhileIdle: true },
-    isExactNotification: false,
+    isExactNotification: exact,
     // Своё «at» и платёж храним в extra: так сравнение с планом не зависит от того,
     // в каком виде плагин вернёт время.
     extra: { paymentId: task.paymentId, at: task.at },
@@ -50,14 +66,21 @@ export function mapPermission(display) {
   return 'prompt'; // 'prompt' и 'prompt-with-rationale'
 }
 
-export function createCapacitorPlatform(cap = globalThis.Capacitor) {
-  const plugin = (name) => cap.registerPlugin(name);
+const isCancel = (e) => /cancel/i.test(String(e?.message ?? e));
+
+export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent } = {}) {
+  const plugin = (name) => {
+    const p = cap?.Plugins?.[name];
+    if (!p) throw new Error(`Плагин ${name} недоступен`);
+    return p;
+  };
   const Preferences = plugin('Preferences');
   const LocalNotifications = plugin('LocalNotifications');
   const App = plugin('App');
   const Share = plugin('Share');
   const Filesystem = plugin('Filesystem');
   const AppLauncher = plugin('AppLauncher');
+  const exact = exactAllowed(userAgent);
 
   let channelReady = null;
   const ensureChannel = () => {
@@ -69,6 +92,22 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor) {
     });
     return channelReady;
   };
+
+  /** Удаляет старые файлы резервной копии из временной папки. */
+  async function clearBackupFiles(keep = null) {
+    let files = [];
+    try {
+      files = (await Filesystem.readdir({ path: '', directory: 'CACHE' })).files ?? [];
+    } catch {
+      return; // папки ещё нет
+    }
+    for (const f of files) {
+      const name = typeof f === 'string' ? f : f.name;
+      if (name?.startsWith(BACKUP_PREFIX) && name !== keep) {
+        await Filesystem.deleteFile({ path: name, directory: 'CACHE' });
+      }
+    }
+  }
 
   return {
     name: 'android',
@@ -86,6 +125,7 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor) {
     },
 
     notifications: {
+      exact,
       async checkPermission() {
         return mapPermission((await LocalNotifications.checkPermissions()).display);
       },
@@ -95,7 +135,7 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor) {
       async schedule(tasks) {
         if (tasks.length === 0) return;
         await ensureChannel();
-        await LocalNotifications.schedule({ notifications: tasks.map(toNativeNotification) });
+        await LocalNotifications.schedule({ notifications: tasks.map((t) => toNativeNotification(t, { exact })) });
       },
       async cancel(ids) {
         if (ids.length === 0) return;
@@ -104,6 +144,17 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor) {
       async getPending() {
         const { notifications = [] } = await LocalNotifications.getPending();
         return notifications.map(fromNativeNotification).filter(Boolean);
+      },
+      /** Номера уведомлений, которые сейчас в шторке. */
+      async getDeliveredIds() {
+        const { notifications = [] } = await LocalNotifications.getDeliveredNotifications();
+        return notifications.map((n) => n.id);
+      },
+      /** Убирает из шторки уведомления, которых нет в keepIds (оплачен, удалён, …). */
+      async removeDelivered(keepIds) {
+        const keep = new Set(keepIds);
+        const ids = (await this.getDeliveredIds()).filter((id) => !keep.has(id));
+        if (ids.length) await LocalNotifications.removeDeliveredNotificationsById({ ids });
       },
       /** Нажатие на уведомление: fn(paymentId). Плагин сохраняет событие до подписки. */
       onTap(fn) {
@@ -114,18 +165,37 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor) {
       },
     },
 
-    /** Кабинет оплаты — во внешнем браузере (раздел 1). Только http/https. */
-    openUrl(url) {
+    /**
+     * Кабинет оплаты — во внешнем браузере (раздел 1). Только http/https.
+     * @returns {Promise<boolean>} открылась ли ссылка
+     */
+    async openUrl(url) {
       const safe = safeHttpUrl(url);
       if (!safe) throw new Error('Ссылка разрешена только http или https');
-      return AppLauncher.openUrl({ url: safe });
+      const result = await AppLauncher.openUrl({ url: safe });
+      return result?.completed === true;
     },
 
-    /** Резервная копия: файл во временной папке и системное окно «Поделиться». */
+    /**
+     * Резервная копия: файл во временной папке и системное окно «Поделиться».
+     * @returns {Promise<{ shared: boolean }>} shared = false, если окно закрыли без выбора
+     */
     async shareFile({ name, text }) {
       if (!/^[\w.-]+$/.test(name)) throw new Error('Недопустимое имя файла');
+      await clearBackupFiles();
       const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
-      await Share.share({ title: name, files: [uri], dialogTitle: 'Сохранить резервную копию' });
+      try {
+        await Share.share({ title: name, files: [uri], dialogTitle: 'Сохранить резервную копию' });
+        return { shared: true };
+      } catch (e) {
+        if (isCancel(e)) return { shared: false };
+        throw e;
+      }
+    },
+
+    /** Удаляет файлы резервной копии из временной папки («Стереть все данные»). */
+    clearSharedFiles() {
+      return clearBackupFiles();
     },
 
     exitApp() {

@@ -13,10 +13,12 @@ test('capacitor.config.json: идентификатор, название, ве�
   assert.equal(cfg.appName, 'Кружка');
   assert.equal(cfg.webDir, 'web');
   assert.equal(cfg.android.allowMixedContent, false);
-  assert.equal(cfg.android.webContentsDebuggingEnabled, false);
+  // Не задано: Capacitor включает отладку WebView только в отладочной сборке (М11).
+  assert.equal(cfg.android.webContentsDebuggingEnabled, undefined);
+  assert.equal(cfg.android.minWebViewVersion, 98, 'structuredClone и др. — Chromium 98+ (М9)');
   assert.equal(cfg.plugins.CapacitorHttp.enabled, false, 'перехват fetch/XHR Capacitor выключен');
   assert.equal(cfg.plugins.CapacitorCookies.enabled, false);
-  assert.equal(cfg.server, undefined, 'никакого внешнего сервера (server.url) — только локальные файлы');
+  assert.deepEqual(cfg.server, { errorPath: 'webview-old.html' }, 'никакого внешнего адреса (server.url) — только страница ошибки из web/');
 });
 
 test('minSdk 26 (Android 8.0), compile и target SDK 36', async () => {

@@ -16,6 +16,8 @@ export function createContext({ store, platform, background, clock = () => new D
     today: () => todayOf(clock()),
     /** Разрешение на уведомления по последней проверке. */
     permission: () => background.permission(),
+    /** Сегодняшние напоминания, наступившие при закрытом приложении (В3). */
+    missed: [],
     /** Назначается оболочкой: переход на вкладку. */
     openTab: () => {},
 

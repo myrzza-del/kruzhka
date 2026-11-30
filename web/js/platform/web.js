@@ -51,6 +51,11 @@ function createNotifications() {
     async getPending() {
       return [...pending.values()];
     },
+    /** В браузере шторки уведомлений нет. */
+    async getDeliveredIds() {
+      return [];
+    },
+    async removeDelivered() {},
   };
 }
 
@@ -75,10 +80,11 @@ export function createWebPlatform(win = globalThis) {
     notifications: createNotifications(),
 
     /** Открывает кабинет оплаты во внешнем браузере. Только http/https. */
-    openUrl(url) {
+    async openUrl(url) {
       const safe = safeHttpUrl(url);
       if (!safe) throw new Error('Ссылка разрешена только http или https');
       win.open(safe, '_blank', 'noopener,noreferrer');
+      return true;
     },
 
     /** Отдаёт файл пользователю. В браузере — скачивание. */
@@ -93,7 +99,11 @@ export function createWebPlatform(win = globalThis) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(href), 0);
+      return { shared: true };
     },
+    /** В браузере временных файлов нет. */
+    async clearSharedFiles() {},
+
 
     /** В браузере закрыть вкладку нельзя: сообщаем событием (для тестов). */
     exitApp() {
