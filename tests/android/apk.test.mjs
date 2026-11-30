@@ -1,0 +1,82 @@
+// Этап F2: проверки собранного APK инструментами Android SDK.
+// Запуск: npm run android:debug && npm run test:android
+// Нужен Android SDK (ANDROID_HOME, по умолчанию /root/android-sdk).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const SDK = process.env.ANDROID_HOME || '/root/android-sdk';
+const AAPT2 = join(SDK, 'build-tools', '36.0.0', 'aapt2');
+export const DEBUG_APK = join(ROOT, 'android/app/build/outputs/apk/debug/app-debug.apk');
+const APK = process.env.KRUZHKA_APK || DEBUG_APK;
+
+const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+if (!existsSync(APK)) {
+  throw new Error(`Нет APK: ${APK}. Сначала соберите: npm run android:debug`);
+}
+
+const badging = run(AAPT2, ['dump', 'badging', APK]);
+const manifestTree = run(AAPT2, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', APK]);
+
+async function files(dir) {
+  const out = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) out.push(...await files(p));
+    else out.push(p);
+  }
+  return out;
+}
+const sha = async (p) => createHash('sha256').update(await readFile(p)).digest('hex');
+
+test('пакет ru.kruzhka.app, версия 1.0.0 (1), minSdk 26, targetSdk 36', () => {
+  assert.match(badging, /^package: name='ru\.kruzhka\.app' versionCode='1' versionName='1\.0\.0'/m);
+  assert.match(badging, /^minSdkVersion:'26'$/m);
+  assert.match(badging, /^targetSdkVersion:'36'$/m);
+});
+
+test('название «Кружка» у приложения и у экрана запуска', () => {
+  assert.match(badging, /^application-label:'Кружка'$/m);
+  assert.match(badging, /^launchable-activity: name='ru\.kruzhka\.app\.MainActivity'\s+label='Кружка'/m);
+});
+
+test('только портретная ориентация', () => {
+  // В скомпилированном манифесте portrait = 1.
+  const activity = manifestTree.slice(manifestTree.indexOf('E: activity'));
+  assert.match(activity.slice(0, activity.indexOf('E: intent-filter')), /screenOrientation\([^)]*\)=1\b/);
+});
+
+test('веб-часть внутри APK побайтно совпадает с web/', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'kruzhka-apk-'));
+  try {
+    run('unzip', ['-q', APK, 'assets/public/*', '-d', tmp]);
+    const inApk = join(tmp, 'assets/public');
+    const web = join(ROOT, 'web');
+    const list = async (dir) => (await files(dir)).map((f) => relative(dir, f)).sort();
+    const apkFiles = await list(inApk);
+    const webFiles = await list(web);
+    // Capacitor добавляет свой cordova.js и cordova_plugins.js — это его служебные файлы.
+    const extra = apkFiles.filter((f) => !webFiles.includes(f));
+    assert.deepEqual(extra.sort(), ['cordova.js', 'cordova_plugins.js'], 'лишние файлы в APK');
+    assert.deepEqual(webFiles.filter((f) => !apkFiles.includes(f)), [], 'файлы web/, которых нет в APK');
+    for (const f of webFiles) {
+      assert.equal(await sha(join(inApk, f)), await sha(join(web, f)), f);
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('в APK нет Google Services и Firebase', () => {
+  const list = run('unzip', ['-l', APK]);
+  assert.doesNotMatch(list, /google-services|firebase|gms\/measurement/i);
+});

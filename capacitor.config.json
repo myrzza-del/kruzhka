@@ -1,0 +1,14 @@
+{
+  "appId": "ru.kruzhka.app",
+  "appName": "Кружка",
+  "webDir": "web",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false },
+    "CapacitorCookies": { "enabled": false }
+  }
+}
