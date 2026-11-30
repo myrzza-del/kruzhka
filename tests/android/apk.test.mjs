@@ -88,3 +88,12 @@ test('в APK ровно шесть утверждённых плагинов', (
     '@capacitor/local-notifications', '@capacitor/preferences', '@capacitor/share',
   ]);
 });
+
+test('настройки Capacitor внутри APK: отладка WebView и сетевые функции выключены', () => {
+  const cfg = JSON.parse(run('unzip', ['-p', APK, 'assets/capacitor.config.json']));
+  assert.equal(cfg.appId, 'ru.kruzhka.app');
+  assert.equal(cfg.android.webContentsDebuggingEnabled, false);
+  assert.equal(cfg.android.allowMixedContent, false);
+  assert.equal(cfg.plugins.CapacitorHttp.enabled, false);
+  assert.equal(cfg.server, undefined, 'внешнего адреса для загрузки страниц нет');
+});

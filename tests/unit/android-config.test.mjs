@@ -64,3 +64,21 @@ test('зависимости: только утверждённые пакеты
     assert.match(version, /^\d+\.\d+\.\d+$/, `${name}: версия должна быть точной, а не диапазоном`);
   }
 });
+
+test('манифест: копирование выключено, лишние разрешения и приёмник Play вычищаются', async () => {
+  const m = await read('android/app/src/main/AndroidManifest.xml');
+  assert.match(m, /android:allowBackup="false"/);
+  assert.match(m, /android:dataExtractionRules="@xml\/data_extraction_rules"/);
+  assert.match(m, /android:fullBackupContent="@xml\/backup_rules"/);
+  assert.doesNotMatch(m, /usesCleartextTraffic="true"/);
+  for (const name of ['android.permission.INTERNET', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_EXACT_ALARM', '${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION']) {
+    const re = new RegExp(`<uses-permission android:name="${name.replace(/[.${}]/g, '\\$&')}" tools:node="remove" />`);
+    assert.match(m, re, `${name} вычищается`);
+  }
+  assert.match(m, /ProfileInstallReceiver" tools:node="remove"/);
+  for (const f of ['data_extraction_rules', 'backup_rules']) {
+    const x = await read(`android/app/src/main/res/xml/${f}.xml`);
+    assert.match(x, /<exclude domain="root" path="\." \/>/, f);
+    assert.match(x, /<exclude domain="sharedpref" path="\." \/>/, `${f}: Preferences тоже исключены`);
+  }
+});
