@@ -98,14 +98,27 @@ test('настройки Capacitor внутри APK: отладка WebView и �
   assert.equal(cfg.server, undefined, 'внешнего адреса для загрузки страниц нет');
 });
 
-test('иконки в APK: адаптивная с монохромным слоем, значок уведомлений, без PNG-иконок', () => {
-  const list = run('unzip', ['-Z1', APK]);
-  for (const f of ['res/mipmap-anydpi-v26/ic_launcher.xml', 'res/mipmap-anydpi-v26/ic_launcher_round.xml', 'res/drawable/ic_stat_kruzhka.xml', 'res/drawable/ic_launcher_monochrome.xml', 'res/drawable/splash.xml']) {
-    assert.match(list, new RegExp(`^${f.replace(/[.]/g, '\\.')}$`, 'm'), f);
+/** Таблица ресурсов: имя → файлы. В релизе пути сокращаются (res/BW.xml), имена — нет. */
+function resourceFiles() {
+  const map = {};
+  let current = null;
+  for (const line of run(AAPT2, ['dump', 'resources', APK]).split('\n')) {
+    const r = /^\s+resource 0x[0-9a-f]+ (\S+)$/.exec(line);
+    if (r) { current = r[1]; map[current] = []; continue; }
+    const f = /\(file\) (\S+) type=/.exec(line);
+    if (f && current) map[current].push(f[1]);
   }
-  assert.doesNotMatch(list, /^res\/mipmap-[^/]+\/ic_launcher[^/]*\.png$/m, 'PNG-иконок нет');
-  assert.doesNotMatch(list, /^res\/drawable[^/]*\/splash\.png$/m, 'заставки Capacitor нет');
-  const adaptive = run(AAPT2, ['dump', 'xmltree', '--file', 'res/mipmap-anydpi-v26/ic_launcher.xml', APK]);
+  return map;
+}
+
+test('иконки в APK: адаптивная с монохромным слоем, значок уведомлений, без PNG-иконок', () => {
+  const res = resourceFiles();
+  for (const name of ['mipmap/ic_launcher', 'mipmap/ic_launcher_round', 'drawable/ic_stat_kruzhka', 'drawable/ic_launcher_monochrome', 'drawable/ic_launcher_foreground', 'drawable/splash']) {
+    assert.ok(res[name]?.length, `ресурс ${name}`);
+    assert.ok(res[name].every((f) => f.endsWith('.xml')), `${name}: только вектор/XML, без PNG (${res[name]})`);
+  }
+  const adaptive = run(AAPT2, ['dump', 'xmltree', '--file', res['mipmap/ic_launcher'][0], APK]);
   assert.match(adaptive, /E: monochrome/);
-  assert.match(badging, /^application: label='Кружка' icon='res\/mipmap-anydpi-v26\/ic_launcher\.xml'/m);
+  assert.match(badging, new RegExp(`^application: label='Кружка' icon='${res['mipmap/ic_launcher'][0].replace('.', '\\.')}'`, 'm'));
+  assert.equal(res['drawable/splash'].length, 1, 'заставка — одна векторная, без PNG Capacitor');
 });
