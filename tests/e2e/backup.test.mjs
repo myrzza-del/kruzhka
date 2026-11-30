@@ -4,7 +4,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { hasHorizontalScroll, launchBrowser, openApp, smallTapTargets, startServer, WIDTHS } from './helpers.mjs';
+import { clearToast, expectToast, hasHorizontalScroll, launchBrowser, openApp, smallTapTargets, startServer, WIDTHS } from './helpers.mjs';
 
 const THU_10_00 = '2026-11-26T07:00:00Z';
 
@@ -70,6 +70,7 @@ async function saveBackup(page) {
 }
 
 async function restore(page, name, content) {
+  await clearToast(page);
   await page.locator('[data-role=restore-input]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(content) });
 }
 
@@ -139,7 +140,7 @@ describe('резервная копия', () => {
       ];
       for (const [name, content, message] of bad) {
         await restore(page, name, content);
-        assert.equal(await text(page.locator('.toast')), message, name);
+        await expectToast(page, message);
         assert.equal(await page.locator('dialog[open]').count(), 0, `${name}: подтверждение не спрашивается`);
         assert.equal(await rawData(page), before, `${name}: данные не изменились`);
       }
@@ -159,7 +160,7 @@ describe('резервная копия', () => {
       const withJs = structuredClone(copy);
       withJs.data.institutions[0].cabinetUrl = 'javascript:window.__xss=1';
       await restore(page, 'js.json', JSON.stringify(withJs));
-      assert.equal(await text(page.locator('.toast')), 'Файл копии повреждён: данные не прошли проверку. Данные не изменены.');
+      await expectToast(page, 'Файл копии повреждён: данные не прошли проверку. Данные не изменены.');
       assert.equal(await rawData(page), before);
 
       // 2) вредный текст в названиях — допустимые строки, выводятся как текст
@@ -170,7 +171,7 @@ describe('резервная копия', () => {
       for (const c of withHtml.data.clubs) c.title = '<svg onload="window.__xss=1">';
       withHtml.data.institutions[0].name = '"><iframe src=javascript:window.__xss=1>';
       await restore(page, 'html.json', JSON.stringify(withHtml));
-      await page.locator('dialog[open]').getByRole('button', { name: 'Восстановить' }).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Восстановить' }).click(); // click ждёт появления окна
       for (const tab of ['Главная', 'Оплаты', 'Занятия', 'Ещё']) {
         await page.getByRole('button', { name: tab, exact: true }).click();
         assert.equal(await page.locator('#main img, #main script, #main svg, #main iframe').count(), 0, tab);

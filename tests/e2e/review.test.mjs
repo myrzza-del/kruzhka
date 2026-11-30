@@ -2,7 +2,7 @@
 
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { launchBrowser, openApp, seedOnboarded, startServer } from './helpers.mjs';
+import { clearToast, expectToast, launchBrowser, openApp, seedOnboarded, startServer } from './helpers.mjs';
 
 const THU_10_00 = '2026-11-26T07:00:00Z';
 
@@ -147,8 +147,9 @@ test('Н3 через экран: копия с датой 1000 года — по
   await withApp({}, async ({ page, log }) => {
     await page.getByRole('button', { name: 'Ещё', exact: true }).click();
     const bad = JSON.stringify({ app: 'kruzhka', format: 1, exportedAt: '1000-01-01T00:00:00.000Z', data: {} });
+    await clearToast(page);
     await page.locator('[data-role=restore-input]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(bad) });
-    assert.equal(await text(page.locator('.toast')), 'Файл копии повреждён: нет даты создания. Данные не изменены.');
+    await expectToast(page, 'Файл копии повреждён: нет даты создания. Данные не изменены.');
     assert.deepEqual(log.pageErrors, []);
   });
 });

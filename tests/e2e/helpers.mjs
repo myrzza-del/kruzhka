@@ -119,3 +119,19 @@ export async function hasHorizontalScroll(page) {
 }
 
 export const WIDTHS = [360, 390, 430];
+
+/** Убирает прежнее сообщение, чтобы следующее ожидание не сработало на старом тексте. */
+export async function clearToast(page) {
+  await page.evaluate(() => {
+    const t = document.querySelector('.toast');
+    if (t) { t.textContent = ''; t.hidden = true; }
+  });
+}
+
+/** Ждёт сообщение с точным текстом (неразрывные пробелы приравнены к обычным). */
+export async function expectToast(page, text, timeout = 5000) {
+  await page.waitForFunction((want) => {
+    const t = document.querySelector('.toast');
+    return t && !t.hidden && t.textContent.replace(/ /g, ' ').trim() === want;
+  }, text, { timeout });
+}
