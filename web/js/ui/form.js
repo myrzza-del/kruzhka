@@ -48,6 +48,15 @@ export function textField({ label, name, value = '', maxLength, hint, type = 'te
   return { ...f, input, value: () => input.value };
 }
 
+/** Многострочное поле. Переводы строк при сохранении заменяются пробелами (cleanNote). */
+export function textAreaField({ label, name, value = '', hint, rows = 3 }) {
+  const id = uid(name);
+  const input = h('textarea', { class: 'field__input field__input--area', id, name, rows: String(rows), autocomplete: 'off' });
+  input.value = value;
+  const f = wrap({ label: h('label', { class: 'field__label', for: id, text: label }), control: input, hint });
+  return { ...f, input, value: () => input.value };
+}
+
 /** Выбор одного варианта кнопками-переключателями. */
 export function radioField({ label, name, options, value }) {
   const group = h('div', { class: 'choice', role: 'radiogroup' });

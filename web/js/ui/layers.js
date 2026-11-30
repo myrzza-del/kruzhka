@@ -92,12 +92,13 @@ export function openSheet({ title, content, onClose }) {
 /**
  * Подтверждение. Возвращает Promise<boolean>.
  */
-export function confirmDialog({ title, text, okText = 'Да', cancelText = 'Отмена', danger = false }) {
+export function confirmDialog({ title, text, okText = 'Да', cancelText = 'Отмена', danger = false, dismissResult = false }) {
   return new Promise((resolve) => {
     openLayer({
       className: 'sheet--confirm',
       labelText: title,
-      onClose: (result) => resolve(result === true),
+      // Закрыли без выбора («Назад», затемнение) — dismissResult; кнопки — true/false.
+      onClose: (result) => resolve(result === undefined ? dismissResult : result === true),
       body: (layer) => h('div', { class: 'sheet__body' },
         text ? h('p', { class: 'sheet__text', text }) : null,
         h('div', { class: 'sheet__actions' },

@@ -10,7 +10,7 @@ import { h } from '../ui/dom.js';
 import { closeAllLayers, confirmDialog, openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
 import { openPaymentForm } from './paymentForm.js';
-import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
+import { howToPayBlock, openMarkPaid, openPaymentReminder } from './paymentSheets.js';
 
 /** Платёж, кабинет которого открыт во внешнем браузере. */
 let awaitingReturn = null;
@@ -131,6 +131,7 @@ export function openPaymentDetails(ctx, paymentId) {
           detail('Учреждение', institution?.name),
           detail('Напоминать', p.remind ? 'да' : 'нет'),
         ),
+        howToPayBlock(ctx, p),
         h('div', { class: 'sheet__actions' }, buttons),
       );
     },

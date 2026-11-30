@@ -16,6 +16,21 @@ export function validatePaidDate(value, today) {
   return {};
 }
 
+/** «Как оплатить»: свой комментарий платежа, иначе комментарий учреждения (решение 81). */
+export function howToPay(ctx, p) {
+  if (p.note) return p.note;
+  return (p.institutionId ? ctx.store.get('institutions', p.institutionId)?.note : '') || '';
+}
+
+/** Блок «Как оплатить» — обычный текст, ссылки в нём не открываются. */
+export function howToPayBlock(ctx, p) {
+  const note = howToPay(ctx, p);
+  if (!note) return null;
+  return h('div', { class: 'how-to-pay', 'data-role': 'how-to-pay' },
+    h('p', { class: 'how-to-pay__label', text: 'Как оплатить' }),
+    h('p', { class: 'how-to-pay__text', text: note }));
+}
+
 /** «Отметить оплаченным» с датой, по умолчанию сегодня. */
 export function openMarkPaid(ctx, payment, onDone) {
   const today = ctx.today();
@@ -25,6 +40,7 @@ export function openMarkPaid(ctx, payment, onDone) {
     title: 'Отметить оплаченным',
     content: (layer) => h('div', {},
       h('p', { class: 'sheet__text' }, `${payment.title} · ${formatMoney(payment.amount)}`),
+      howToPayBlock(ctx, payment),
       makeForm({
         fields,
         submitText: 'Отметить оплаченным',

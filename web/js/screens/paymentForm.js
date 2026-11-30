@@ -7,10 +7,10 @@ import { editPayment } from '../domain/actions.js';
 import { isActive } from '../domain/clubs.js';
 import { CATEGORY_LABELS } from '../domain/labels.js';
 import { h } from '../ui/dom.js';
-import { checkboxField, makeForm, selectField, textField } from '../ui/form.js';
+import { checkboxField, makeForm, selectField, textAreaField, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
-import { dateError, urlError } from '../ui/validate.js';
+import { cleanNote, dateError, noteError, urlError } from '../ui/validate.js';
 import { openChildForm } from './childForm.js';
 
 const len = (s) => [...s.trim()].length;
@@ -36,6 +36,8 @@ export function validatePayment(v, today) {
   }
   const url = urlError(v.cabinetUrl);
   if (url) errors.cabinetUrl = url;
+  const note = noteError(v.note ?? '');
+  if (note) errors.note = note;
   return errors;
 }
 
@@ -78,6 +80,10 @@ export function openPaymentForm(ctx, payment = null, onSaved) {
       label: 'Ссылка на кабинет оплаты', name: 'cabinetUrl', type: 'url', inputmode: 'url',
       value: payment?.cabinetUrl ?? '', hint: 'Необязательно. Только http:// или https://',
     }),
+    note: textAreaField({
+      label: 'Как оплатить', name: 'note', value: payment?.note ?? '',
+      hint: 'Необязательно, до 200 символов. Например: по квитанции или переводом по реквизитам',
+    }),
     remind: checkboxField({ label: 'Напоминать', name: 'remind', checked: payment ? payment.remind : true }),
   };
   fields.paidDate.input.max = today;
@@ -103,6 +109,7 @@ export function openPaymentForm(ctx, payment = null, onSaved) {
           paidDate: v.paid ? v.paidDate : null,
           institutionId: v.institutionId || null,
           cabinetUrl: v.cabinetUrl.trim() === '' ? null : safeHttpUrl(v.cabinetUrl),
+          note: cleanNote(v.note),
           remind: v.remind,
         };
         if (!fromClub) Object.assign(data, { childId: v.childId, category: v.category });

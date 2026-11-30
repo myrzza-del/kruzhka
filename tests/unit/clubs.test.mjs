@@ -36,10 +36,42 @@ test('К2: «Шахматы» — 8 занятий в ноябре, после �
   assert.equal(balanceText(clubBalance(club, data(store), '2026-11-29')), 'осталось 8 из 8');
   await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-03', 'present', '2026-11-29'));
   await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-05', 'present', '2026-11-29'));
-  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-10', 'absent', '2026-11-29'));
   const b = clubBalance(club, data(store), '2026-11-29');
   assert.deepEqual({ total: b.total, left: b.left }, { total: 8, left: 6 });
   assert.equal(balanceText(b), 'осталось 6 из 8');
+});
+
+test('решение 82, абонемент: «Не был» списано — использовано; не списано — переносится на следующий месяц', async () => {
+  const { store, child } = await setup();
+  const club = await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29'));
+  const at = (day) => clubBalance(club, data(store), day);
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-03', 'present', '2026-11-29'));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-05', 'absent', '2026-11-29', { charged: true }));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-10', 'absent', '2026-11-29', { charged: false }));
+  assert.equal(balanceText(at('2026-11-29')), 'осталось 5 из 8', 'в ноябре все три прошедших занятия использованы');
+  // Декабрь 2026: по графику 10 занятий + 1 перенесённое.
+  const dec = at('2026-12-01');
+  assert.deepEqual({ total: dec.total, left: dec.left, carried: dec.carried }, { total: 11, left: 11, carried: 1 });
+  // В январе перенос из ноября уже не действует.
+  assert.equal(at('2027-01-05').carried, 0);
+  // По умолчанию «Не был» — списано.
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-12', 'absent', '2026-11-29'));
+  assert.equal(store.all('attendance').find((a) => a.date === '2026-11-12').charged, true);
+  // «Был» всегда списано, даже если передать charged: false.
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-17', 'present', '2026-11-29', { charged: false }));
+  assert.equal(store.all('attendance').find((a) => a.date === '2026-11-17').charged, true);
+});
+
+test('решение 82, пакет: «Не был» списано — минус занятие; не списано — остаётся в пакете', async () => {
+  const { store, child } = await setup();
+  const club = await store.transact((tx) => createClub(tx, {
+    childId: child.id, title: 'Рисование', payType: 'package', price: 320000, packageSize: 8, startDate: '2026-11-02', schedule: [{ weekday: 1, time: '16:00' }, { weekday: 3, time: '16:00' }],
+  }, '2026-11-29'));
+  await store.transact((tx) => markPaid(tx, store.all('payments')[0].id, '2026-11-02'));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-02', 'present', '2026-11-29'));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-04', 'absent', '2026-11-29', { charged: true }));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-09', 'absent', '2026-11-29', { charged: false }));
+  assert.equal(balanceText(clubBalance(club, data(store), '2026-11-29')), 'осталось 6 из 8');
 });
 
 test('абонемент: занятия до даты начала не считаются, «Был» прошлого месяца не вычитается', async () => {

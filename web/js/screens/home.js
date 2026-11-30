@@ -1,13 +1,13 @@
 // Главная (раздел 6).
 
 import { formatMoney } from '../core/money.js';
-import { toggleAttendance } from '../domain/actions.js';
 import { isActive, lessonsOn } from '../domain/clubs.js';
 import { greeting } from '../domain/greeting.js';
 import { CATEGORY_LABELS, formatDay } from '../domain/labels.js';
 import { countdown, monthSummary, nearestPayment, soonAndOverdue } from '../domain/payments.js';
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
+import { attendanceControls } from './attendance.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
 import { hasCabinet, openCabinet, openPaymentDetails } from './paymentDetails.js';
@@ -54,22 +54,13 @@ function reminderStrip(ctx, p) {
   );
 }
 
-function lessonRow(ctx, { club, time, status }, today) {
-  const mark = (s) => ctx.act((tx) => toggleAttendance(tx, club.id, today, s, today));
-  const btn = (s, label) => h('button', {
-    type: 'button',
-    class: ['btn', 'btn--toggle', status === s ? 'is-on' : null],
-    'aria-pressed': status === s ? 'true' : 'false',
-    'aria-label': `${label}: ${club.title}`,
-    'data-key': `att-${club.id}-${s}`,
-    on: { click: () => mark(s) },
-  }, label);
+function lessonRow(ctx, { club, time, status, charged }, today) {
   return h('li', { class: 'row row--lesson', 'data-club': club.id },
     h('p', { class: 'row__time', text: time }),
     h('div', { class: 'row__main' },
       h('p', { class: 'row__title', text: club.title }),
       h('p', { class: 'row__meta', text: childName(ctx, club.childId) })),
-    h('div', { class: 'row__buttons' }, btn('present', 'Был'), btn('absent', 'Не был')),
+    attendanceControls(ctx, { club, date: today, status, charged, keyPrefix: `att-${club.id}` }),
   );
 }
 

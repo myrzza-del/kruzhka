@@ -8,7 +8,10 @@ import { isId } from '../core/ids.js';
 import { MAX_AMOUNT } from '../core/money.js';
 import { safeHttpUrl } from '../core/url.js';
 
-export const SCHEMA_VERSION = 1;
+// Версия 2 (F2): комментарий «Как оплатить» у платежа и учреждения (решение 81),
+// «Не был» со списанием или переносом занятия (решение 82).
+export const SCHEMA_VERSION = 2;
+export const NOTE_MAX = 200;
 
 export const CATEGORIES = ['school_meals', 'school_fee', 'one_time', 'club', 'kindergarten', 'other'];
 export const CHILD_KINDS = ['school', 'kindergarten'];
@@ -90,6 +93,7 @@ export const FIELDS = {
     name: v.text(1, 60),
     type: v.oneOf(INSTITUTION_TYPES),
     cabinetUrl: v.urlOrNull(),
+    note: v.text(0, NOTE_MAX),
     ...stamps,
   },
   payments: {
@@ -102,6 +106,7 @@ export const FIELDS = {
     paidDate: v.dateOrNull(),
     institutionId: v.idOrNull(),
     cabinetUrl: v.urlOrNull(),
+    note: v.text(0, NOTE_MAX),
     remind: v.bool(),
     clubId: v.idOrNull(),
     clubMonth: v.monthOrNull(),
@@ -130,6 +135,8 @@ export const FIELDS = {
     clubId: v.id(),
     date: v.date(),
     status: v.oneOf(ATTENDANCE),
+    // «Был» — всегда списано; «Не был» — списано или перенесено (решение 82).
+    charged: v.bool(),
     ...stamps,
   },
 };
@@ -147,13 +154,13 @@ export const SETTINGS_FIELDS = {
 /** Значения полей по умолчанию при создании записи. */
 export const DEFAULTS = {
   children: { group: '', birthYear: null, institutionId: null, archivedAt: null },
-  institutions: { cabinetUrl: null },
+  institutions: { cabinetUrl: null, note: '' },
   payments: {
-    paidDate: null, institutionId: null, cabinetUrl: null, remind: true, clubId: null,
+    paidDate: null, institutionId: null, cabinetUrl: null, note: '', remind: true, clubId: null,
     clubMonth: null, packageLessons: null, auto: false, amountEdited: false, deletedAt: null,
   },
   clubs: { institutionId: null, payDay: null, packageSize: null, archivedAt: null },
-  attendance: {},
+  attendance: { charged: true },
 };
 
 export function defaultSettings(nowIso) {
@@ -215,6 +222,9 @@ export function validateRecord(collection, rec) {
     if (rec.payType === 'package' && (rec.packageSize === null || rec.payDay !== null)) {
       errors.push(`${where}: для пакета нужно число занятий и нет дня оплаты`);
     }
+  }
+  if (collection === 'attendance' && rec.status === 'present' && rec.charged !== true) {
+    errors.push(`${where}: «Был» всегда списывает занятие`);
   }
   if (collection === 'payments') {
     if (rec.clubMonth !== null && rec.clubId === null) errors.push(`${where}: месяц кружка без кружка`);
@@ -301,9 +311,17 @@ export function validateState(state) {
 
 /**
  * Миграции: MIGRATIONS[n] переводит данные версии n в версию n + 1.
- * Пока версия одна, список пуст.
  */
-export const MIGRATIONS = {};
+export const MIGRATIONS = {
+  // 1 → 2: пустой комментарий «Как оплатить»; по прежнему правилу «Не был» занятие
+  // не списывал — старые отметки «Не был» становятся «не списано».
+  1: (d) => ({
+    ...d,
+    institutions: Array.isArray(d.institutions) ? d.institutions.map((x) => ({ ...x, note: '' })) : d.institutions,
+    payments: Array.isArray(d.payments) ? d.payments.map((x) => ({ ...x, note: '' })) : d.payments,
+    attendance: Array.isArray(d.attendance) ? d.attendance.map((x) => ({ ...x, charged: x?.status === 'present' })) : d.attendance,
+  }),
+};
 
 /**
  * Приводит данные к текущей версии схемы. Исходный объект не меняется.

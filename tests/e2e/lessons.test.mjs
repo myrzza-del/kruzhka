@@ -95,7 +95,7 @@ async function clubPayments(page, title) {
 }
 
 describe('неделя и отметки', () => {
-  test('К2 через экран: «Шахматы» — 8 из 8, два «Был» в начале ноября → «осталось 6 из 8»', async () => {
+  test('К2 через экран: «Шахматы» — 8 из 8, два «Был» → «осталось 6 из 8», «Не был» с вопросом о списании', async () => {
     await withApp({}, async (app) => {
       const { page } = app;
       await addChild(page);
@@ -121,14 +121,43 @@ describe('неделя и отметки', () => {
       await mark(page, 'Шахматы', 'Был').click();
       await goToDay(page, '2026-11-10');
       await mark(page, 'Шахматы', 'Не был').click();
-      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 6 из 8', '«Не был» не вычитается');
+      // Решение 82: вопрос о списании; «Не списывать» — занятие переносится на следующий месяц.
+      const ask = page.getByRole('dialog', { name: 'Списать занятие с абонемента?' });
+      await ask.getByRole('button', { name: 'Не списывать' }).click();
+      // Ноябрьское занятие прошло (осталось 5 занятий ноября), а одно добавится к декабрю — это в модульных тестах.
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 5 из 8');
+      assert.equal(await text(page.locator('[data-role=absence-note]')), 'Не был · занятие перенесено на следующий месяц');
+      // Снять «Не был» — без вопроса.
+      await mark(page, 'Шахматы', 'Не был').click();
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      assert.equal(await page.locator('[data-role=absence-note]').count(), 0);
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 6 из 8');
+      // «Списать» — вычитается.
+      await mark(page, 'Шахматы', 'Не был').click();
+      await ask.getByRole('button', { name: 'Списать' }).click();
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 5 из 8');
+      assert.equal(await text(page.locator('[data-role=absence-note]')), 'Не был · занятие списано');
+      // «Был» поверх «Не был» — без вопроса, тоже списано; вернуть «Не был» — снова вопрос, закрыть «Назад» → списано.
+      await mark(page, 'Шахматы', 'Был').click();
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      await mark(page, 'Шахматы', 'Не был').click();
+      await ask.waitFor();
+      await page.keyboard.press('Escape');
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      assert.equal(await text(page.locator('[data-role=absence-note]')), 'Не был · занятие списано', 'закрыли без выбора — списано');
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 5 из 8');
+      await mark(page, 'Шахматы', 'Не был').click();
+      await mark(page, 'Шахматы', 'Не был').click();
+      await ask.getByRole('button', { name: 'Не списывать' }).click();
+      const charged = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('attendance').map((a) => [a.date, a.status, a.charged]));
+      assert.deepEqual(charged.sort(), [['2026-11-03', 'present', true], ['2026-11-05', 'present', true], ['2026-11-10', 'absent', false]]);
 
       // Повторное нажатие снимает отметку.
       await goToDay(page, '2026-11-05');
       await mark(page, 'Шахматы', 'Был').click();
-      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 7 из 8');
-      await mark(page, 'Шахматы', 'Был').click();
       assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 6 из 8');
+      await mark(page, 'Шахматы', 'Был').click();
+      assert.equal(await balanceOf(page, 'Шахматы'), 'осталось 5 из 8');
 
       // Неделя до начала кружка — занятий нет.
       await goToDay(page, '2026-10-27');
@@ -176,6 +205,19 @@ describe('кружки', () => {
         await goToDay(page, d);
         await mark(page, 'Рисование', 'Был').click();
       }
+      assert.equal(await balanceOf(page, 'Рисование'), 'осталось 5 из 8');
+      // Решение 82 для пакета: «Не списывать» — занятие остаётся в пакете, «Списать» — вычитается.
+      const ask = page.getByRole('dialog', { name: 'Списать занятие с пакета?' });
+      await goToDay(page, '2026-11-11');
+      await mark(page, 'Рисование', 'Не был').click();
+      await ask.getByRole('button', { name: 'Не списывать' }).click();
+      assert.equal(await text(page.locator('[data-role=absence-note]')), 'Не был · занятие осталось в пакете');
+      assert.equal(await balanceOf(page, 'Рисование'), 'осталось 5 из 8');
+      await goToDay(page, '2026-11-16');
+      await mark(page, 'Рисование', 'Не был').click();
+      await ask.getByRole('button', { name: 'Списать' }).click();
+      assert.equal(await balanceOf(page, 'Рисование'), 'осталось 4 из 8');
+      await mark(page, 'Рисование', 'Не был').click();
       assert.equal(await balanceOf(page, 'Рисование'), 'осталось 5 из 8');
 
       await page.locator('[data-role=clubs] .row', { hasText: 'Рисование' }).click();

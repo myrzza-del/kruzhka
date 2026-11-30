@@ -377,3 +377,142 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+test('сообщение видно поверх открытого окна (найдено на телефоне: «Удалить» у оплаченного «не работал»)', async () => {
+  await withApp({}, async (app) => {
+    const { page } = app;
+    await seed(page);
+    await openPayments(page);
+    // Проверяем то, что видит человек: цвет точки на снимке экрана в центре сообщения.
+    // (elementFromPoint не годится: при открытом модальном окне всё вне него «инертно»
+    // и пропускается при поиске, даже если нарисовано сверху.)
+    const onTop = async () => {
+      const box = await page.locator('.toast').boundingBox();
+      if (!box) return 'не показано';
+      const png = await page.screenshot({ clip: { x: Math.round(box.x + 8), y: Math.round(box.y + 4), width: 1, height: 1 } });
+      // Расшифровка — на отдельной пустой странице: CSP приложения запрещает картинки data:.
+      const blank = await app.context.newPage();
+      const [r, g, b] = await blank.evaluate(async (b64) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = 1;
+        c.height = 1;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+      }, png.toString('base64'));
+      await blank.close();
+      return r < 40 && g < 40 && b < 45 ? 'видно' : `под окном: цвет ${r},${g},${b}`;
+    };
+    // Оплаченный платёж → «Удалить» → объяснение поверх окна платежа.
+    await page.locator('.row', { hasText: 'Форма' }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Удалить' }).click();
+    assert.equal(await text(page.locator('.toast')), 'Сначала отмените оплату');
+    assert.equal(await onTop(), 'видно');
+    // Окно поверх окна (подтверждение) — сообщение после действия тоже сверху.
+    await page.keyboard.press('Escape');
+    await page.locator('.row', { hasText: 'Взнос' }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Удалить' }).click();
+    await page.locator('dialog[open]').last().getByRole('button', { name: 'Отмена' }).click();
+    await page.evaluate(async () => (await import('./js/ui/toast.js')).showToast('Проверка поверх окна'));
+    assert.equal(await onTop(), 'видно');
+    await assertClean(app);
+  });
+});
+
+describe('«Как оплатить» (решение 81)', () => {
+  test('комментарий учреждения и свой комментарий платежа: в окне платежа и в «Отметить оплаченным»; до 200 символов; как текст', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await seed(page);
+      await page.evaluate(async () => {
+        const { getStore } = await import('./js/data/index.js');
+        const store = getStore();
+        const inst = await store.transact((tx) => tx.create('institutions', { name: 'Школа № 5', type: 'school', note: 'По квитанции в родительском чате' }));
+        const vznos = store.all('payments').find((p) => p.title === 'Взнос');
+        await store.transact((tx) => tx.update('payments', vznos.id, { institutionId: inst.id }));
+      });
+      await openPayments(page);
+      const sheet = page.locator('dialog[open]');
+      // Платёж без своего комментария — комментарий учреждения.
+      await page.locator('[data-role=payments-list] .row', { hasText: 'Взнос' }).click();
+      assert.equal(await text(sheet.locator('[data-role=how-to-pay]')), 'Как оплатитьПо квитанции в родительском чате');
+      // Свой комментарий через форму: перевод строки становится пробелом, теги — просто текст.
+      await sheet.getByRole('button', { name: 'Редактировать' }).click();
+      const note = page.locator('dialog[open]').getByLabel('Как оплатить');
+      await note.fill('x'.repeat(201));
+      await page.locator('dialog[open]').getByRole('button', { name: 'Сохранить' }).click();
+      assert.equal(await text(page.locator('dialog[open] .field--error .field__error')), 'Не длиннее 200 символов');
+      await note.fill(`Перевод по номеру карты\n${XSS}`);
+      await page.locator('dialog[open]').getByRole('button', { name: 'Сохранить' }).click();
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      const saved = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('payments').find((p) => p.title === 'Взнос').note);
+      assert.equal(saved, 'Перевод по номеру карты <img src=x onerror="window.__xss=1">');
+      await page.locator('[data-role=payments-list] .row', { hasText: 'Взнос' }).click();
+      assert.equal(await text(sheet.locator('.how-to-pay__text')), saved);
+      assert.equal(await sheet.locator('.how-to-pay img').count(), 0);
+      await sheet.getByRole('button', { name: 'Отметить оплаченным' }).click();
+      assert.equal(await text(page.locator('dialog[open] .how-to-pay__text')), saved);
+      await page.keyboard.press('Escape');
+      // Платёж без комментария и без учреждения — блока нет.
+      await page.locator('[data-role=payments-list] .row', { hasText: 'Питание' }).click();
+      assert.equal(await sheet.locator('[data-role=how-to-pay]').count(), 0);
+      await page.keyboard.press('Escape');
+      await assertClean(app);
+    });
+  });
+
+  test('данные версии 1 открываются: миграция добавляет пустой комментарий, «Был» — списано, «Не был» — нет', async () => {
+    // Данные версии 2 делаем приложением, затем убираем новые поля — получаем файл версии 1.
+    let v1;
+    await withApp({}, async ({ page }) => {
+      await seed(page);
+      v1 = await page.evaluate(async () => {
+        const { getStore } = await import('./js/data/index.js');
+        const store = getStore();
+        const child = store.all('children')[0];
+        await store.transact((tx) => tx.create('institutions', { name: 'Школа № 5', type: 'school' }));
+        const club = await store.transact((tx) => tx.create('clubs', {
+          childId: child.id, title: 'Шахматы', payType: 'month', price: 400000, payDay: 5, startDate: '2026-11-03', schedule: [{ weekday: 2, time: '17:00' }, { weekday: 4, time: '17:00' }],
+        }));
+        await store.transact((tx) => tx.create('attendance', { clubId: club.id, date: '2026-11-03', status: 'present' }));
+        await store.transact((tx) => tx.create('attendance', { clubId: club.id, date: '2026-11-05', status: 'absent', charged: false }));
+        return store.snapshot();
+      });
+    });
+    v1.schemaVersion = 1;
+    for (const x of [...v1.institutions, ...v1.payments]) delete x.note;
+    for (const x of v1.attendance) delete x.charged;
+
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
+    try {
+      await context.addInitScript((json) => { if (localStorage.getItem('kruzhka:data') === null) localStorage.setItem('kruzhka:data', json); }, JSON.stringify(v1));
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      await page.clock.setFixedTime(new Date(THU_10_00));
+      await page.goto(server.url);
+      await page.locator('.tabbar').waitFor();
+      const state = await page.evaluate(async () => {
+        const store = (await import('./js/data/index.js')).getStore();
+        return {
+          version: store.snapshot().schemaVersion,
+          payments: store.all('payments').map((p) => p.id),
+          notes: [...store.all('payments'), ...store.all('institutions')].every((x) => x.note === ''),
+          attendance: store.all('attendance').map((a) => [a.date, a.status, a.charged]).sort(),
+          corrupt: localStorage.getItem('kruzhka:data-corrupt'),
+        };
+      });
+      // Платежи версии 1 на месте (кружок при запуске может досоздать свои платежи).
+      assert.ok(v1.payments.every((p) => state.payments.includes(p.id)), 'платежи сохранились');
+      delete state.payments;
+      assert.deepEqual(state, { version: 2, notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+});

@@ -202,7 +202,7 @@ export function archiveChild(tx, childId, nowIso) {
  * Отмечать можно дни не позже сегодня и только дни занятий по графику.
  * @returns {'present' | 'absent' | null} новое состояние
  */
-export function toggleAttendance(tx, clubId, date, status, today) {
+export function toggleAttendance(tx, clubId, date, status, today, { charged = true } = {}) {
   const club = findOrFail(tx, 'clubs', clubId);
   if (date > today) throw new DomainError('Будущие занятия отмечать нельзя');
   if (date < club.startDate) throw new DomainError('Кружок ещё не начался');
@@ -211,7 +211,9 @@ export function toggleAttendance(tx, clubId, date, status, today) {
     tx.remove('attendance', current.id);
     return null;
   }
-  if (current) tx.update('attendance', current.id, { status });
-  else tx.create('attendance', { clubId, date, status });
+  // «Был» всегда списывает занятие; у «Не был» — как выбрал родитель (решение 82).
+  const fields = { status, charged: status === 'present' ? true : charged };
+  if (current) tx.update('attendance', current.id, fields);
+  else tx.create('attendance', { clubId, date, ...fields });
   return status;
 }

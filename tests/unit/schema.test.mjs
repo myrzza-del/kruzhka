@@ -17,7 +17,7 @@ function child(extra = {}) {
 function payment(childId, extra = {}) {
   return {
     id: ids(), title: 'Питание', childId, category: 'school_meals', amount: 10050, dueDate: '2026-12-05',
-    paidDate: null, institutionId: null, cabinetUrl: null, remind: true, clubId: null, clubMonth: null,
+    paidDate: null, institutionId: null, cabinetUrl: null, note: '', remind: true, clubId: null, clubMonth: null,
     packageLessons: null, auto: false, amountEdited: false, deletedAt: null, ...stamps, ...extra,
   };
 }
@@ -132,11 +132,11 @@ test('связи и уникальность проверяются на уро�
   assert.ok(validateState(otherChild).some((e) => e.includes('ребёнок не совпадает')));
 
   const twoVisits = structuredClone(s);
-  for (let i = 0; i < 2; i++) twoVisits.attendance.push({ id: ids(), clubId: k.id, date: '2026-11-03', status: 'present', ...stamps });
+  for (let i = 0; i < 2; i++) twoVisits.attendance.push({ id: ids(), clubId: k.id, date: '2026-11-03', status: 'present', charged: true, ...stamps });
   assert.ok(validateState(twoVisits).some((e) => e.includes('две отметки')));
 
   const sameId = structuredClone(s);
-  sameId.institutions.push({ id: c.id, name: 'Школа', type: 'school', cabinetUrl: null, ...stamps });
+  sameId.institutions.push({ id: c.id, name: 'Школа', type: 'school', cabinetUrl: null, note: '', ...stamps });
   assert.ok(validateState(sameId).some((e) => e.includes('повторяется идентификатор')));
 });
 
@@ -167,4 +167,46 @@ test('миграции: цепочка версий, новая версия о�
   assert.equal(out.added, true);
   assert.equal(src.schemaVersion, 1, 'исходные данные не меняются');
   assert.throws(() => migrate(src, { migrations: { 1: (d) => d }, target: 3 }), /Нет миграции с версии 2/);
+});
+
+test('миграция 1 → 2: старые данные открываются без потерь; «Не был» — не списано', () => {
+  const v1 = {
+    schemaVersion: 1,
+    settings: emptyState(NOW).settings,
+    children: [child()],
+    institutions: [{ id: ids(), name: 'Школа № 5', type: 'school', cabinetUrl: null, ...stamps }],
+    payments: [],
+    clubs: [],
+    attendance: [],
+  };
+  const c = v1.children[0];
+  const k = club(c.id);
+  v1.clubs.push(k);
+  const pay = payment(c.id);
+  delete pay.note;
+  v1.payments.push(pay);
+  v1.attendance.push(
+    { id: ids(), clubId: k.id, date: '2026-11-03', status: 'present', ...stamps },
+    { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
+  );
+  const v2 = migrate(v1);
+  assert.equal(v2.schemaVersion, 2);
+  assert.deepEqual(validateState(v2), []);
+  assert.equal(v2.payments[0].note, '');
+  assert.equal(v2.institutions[0].note, '');
+  assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
+  assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
+  assert.equal(SCHEMA_VERSION, 2);
+});
+
+test('комментарий «Как оплатить» до 200 символов; «Был» всегда списан', () => {
+  const c = child();
+  assert.deepEqual(validateRecord('payments', payment(c.id, { note: 'По квитанции из родительского чата' })), []);
+  assert.deepEqual(validateRecord('payments', payment(c.id, { note: 'я'.repeat(200) })), []);
+  assert.ok(validateRecord('payments', payment(c.id, { note: 'я'.repeat(201) })).length);
+  const k = club(c.id);
+  const mark = (status, charged) => validateRecord('attendance', { id: ids(), clubId: k.id, date: '2026-11-03', status, charged, ...stamps });
+  assert.deepEqual(mark('absent', false), []);
+  assert.deepEqual(mark('absent', true), []);
+  assert.ok(mark('present', false).length, '«Был» без списания — ошибка');
 });

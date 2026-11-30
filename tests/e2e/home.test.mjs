@@ -254,8 +254,10 @@ describe('Главная', () => {
       await page.keyboard.press('Enter');
       assert.equal(await row.getByRole('button', { name: 'Был: Шахматы', exact: true }).getAttribute('aria-pressed'), 'false');
       await row.getByRole('button', { name: 'Не был: Шахматы', exact: true }).click();
-      const marks = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('attendance').map((a) => [a.date, a.status]));
-      assert.deepEqual(marks, [['2026-11-26', 'absent']]);
+      await page.getByRole('dialog', { name: 'Списать занятие с абонемента?' }).getByRole('button', { name: 'Не списывать' }).click();
+      assert.equal(await text(row.locator('[data-role=absence-note]')), 'Не был · занятие перенесено на следующий месяц');
+      const marks = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('attendance').map((a) => [a.date, a.status, a.charged]));
+      assert.deepEqual(marks, [['2026-11-26', 'absent', false]]);
       await assertClean(app);
     });
   });

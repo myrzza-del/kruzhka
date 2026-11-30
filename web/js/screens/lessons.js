@@ -3,7 +3,8 @@
 
 import { addDays, startOfWeek, weekday } from '../core/dates.js';
 import { formatMoney } from '../core/money.js';
-import { addPackage, archiveClub, previewArchiveClub, toggleAttendance } from '../domain/actions.js';
+import { addPackage, archiveClub, previewArchiveClub } from '../domain/actions.js';
+import { attendanceControls } from './attendance.js';
 import { balanceText, canMark, clubBalance, isActive, lessonsOn, weekDates } from '../domain/clubs.js';
 import { formatDay, formatDayYear, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
 import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
@@ -114,19 +115,13 @@ function dayLessons(ctx, date, today) {
   const lessons = lessonsOn(date, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance') });
   if (lessons.length === 0) return h('p', { class: 'card empty__text', text: 'В этот день занятий нет' });
   const markable = canMark(date, today);
-  return h('ul', { class: 'list', 'data-role': 'day-lessons' }, lessons.map(({ club, time, status }) => {
+  return h('ul', { class: 'list', 'data-role': 'day-lessons' }, lessons.map(({ club, time, status, charged }) => {
     const child = ctx.store.get('children', club.childId);
-    const btn = (s, label) => h('button', {
-      type: 'button', class: ['btn', 'btn--toggle', status === s ? 'is-on' : null],
-      'aria-pressed': status === s ? 'true' : 'false', 'aria-label': `${label}: ${club.title}`,
-      'data-key': `att-${club.id}-${date}-${s}`,
-      on: { click: () => ctx.act((tx) => toggleAttendance(tx, club.id, date, s, today)) },
-    }, label);
     return h('li', { class: 'row row--lesson', 'data-club': club.id },
       h('p', { class: 'row__time', text: time }),
       h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta', text: child?.name ?? '' })),
       markable
-        ? h('div', { class: 'row__buttons' }, btn('present', 'Был'), btn('absent', 'Не был'))
+        ? attendanceControls(ctx, { club, date, status, charged, keyPrefix: `att-${club.id}-${date}` })
         : h('p', { class: 'row__note', text: 'Отметить можно в день занятия' }));
   }));
 }

@@ -393,3 +393,20 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .app__main { padding-top: calc(16px + env(safe-area-inset-top)); padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
 .welcome { padding-top: calc(48px + env(safe-area-inset-top)); }
 .sheet { max-height: calc(90vh - env(safe-area-inset-top)); }
+
+/* Сообщение в верхнем слое (popover): убираем стандартные рамку, отступы и
+   растяжку на весь экран, оставляем положение над нижним меню. */
+.toast[popover] {
+  inset: auto 16px calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom)) 16px;
+  border: 0;
+  margin: 0 auto;
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+/* «Как оплатить» (решение 81) */
+.field__input--area { resize: vertical; min-height: calc(var(--tap) * 2); line-height: 1.35; }
+.how-to-pay { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: var(--bg); border: 1px solid #8a919c; }
+.how-to-pay__label { margin: 0 0 4px; font-weight: 600; }
+.how-to-pay__text { margin: 0; overflow-wrap: anywhere; white-space: normal; }
