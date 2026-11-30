@@ -1,0 +1,64 @@
+// Окна действий с платежом, общие для Главной и Оплат.
+
+import { formatMoney } from '../core/money.js';
+import { markPaid } from '../domain/actions.js';
+import { formatDay } from '../domain/labels.js';
+import { reminderSummary } from '../domain/reminders.js';
+import { h } from '../ui/dom.js';
+import { checkboxField, makeForm, textField } from '../ui/form.js';
+import { openSheet } from '../ui/layers.js';
+import { dateError } from '../ui/validate.js';
+
+export function validatePaidDate(value, today) {
+  const err = dateError(value, 'Укажите дату');
+  if (err) return { paidDate: err };
+  if (value > today) return { paidDate: 'Дата оплаты не может быть позже сегодня' };
+  return {};
+}
+
+/** «Отметить оплаченным» с датой, по умолчанию сегодня. */
+export function openMarkPaid(ctx, payment, onDone) {
+  const today = ctx.today();
+  const fields = { paidDate: textField({ label: 'Дата оплаты', name: 'paidDate', type: 'date', value: today }) };
+  fields.paidDate.input.max = today;
+  return openSheet({
+    title: 'Отметить оплаченным',
+    content: (layer) => h('div', {},
+      h('p', { class: 'sheet__text' }, `${payment.title} · ${formatMoney(payment.amount)}`),
+      makeForm({
+        fields,
+        submitText: 'Отметить оплаченным',
+        validate: (v) => validatePaidDate(v.paidDate, today),
+        onSubmit: async (v) => {
+          if (await ctx.act((tx) => markPaid(tx, payment.id, v.paidDate), 'Платёж отмечен оплаченным')) {
+            layer.close();
+            onDone?.();
+          }
+        },
+      })),
+  });
+}
+
+/** «Напоминание» по платежу: включить или выключить напоминания об этом платеже. */
+export function openPaymentReminder(ctx, payment) {
+  const settings = ctx.store.settings();
+  const summary = reminderSummary(payment, settings, ctx.now());
+  const fields = { remind: checkboxField({ label: 'Напоминать об этом платеже', name: 'remind', checked: payment.remind }) };
+  return openSheet({
+    title: 'Напоминание',
+    content: (layer) => h('div', {},
+      h('p', { class: 'sheet__text' }, `${payment.title} · до ${formatDay(payment.dueDate)}`),
+      h('p', { class: 'sheet__text', 'data-role': 'reminder-summary' }, summary.text),
+      settings.remindersEnabled ? null : h('button', {
+        type: 'button', class: 'btn btn--ghost btn--wide',
+        on: { click: async () => { if (await ctx.enableReminders()) layer.close(); } },
+      }, 'Включить напоминания'),
+      makeForm({
+        fields,
+        validate: () => ({}),
+        onSubmit: async (v) => {
+          if (await ctx.act((tx) => tx.update('payments', payment.id, { remind: v.remind }), 'Сохранено')) layer.close();
+        },
+      })),
+  });
+}

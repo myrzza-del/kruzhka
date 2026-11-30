@@ -1,0 +1,175 @@
+// Занятия (раздел 8): неделя Пн–Вс с переключением, отметки «Был»/«Не был»
+// (не позже сегодня), кружки с остатком, «+ Пакет», архивирование.
+
+import { addDays, startOfWeek, weekday } from '../core/dates.js';
+import { formatMoney } from '../core/money.js';
+import { addPackage, archiveClub, previewArchiveClub, toggleAttendance } from '../domain/actions.js';
+import { balanceText, canMark, clubBalance, isActive, lessonsOn, weekDates } from '../domain/clubs.js';
+import { formatDay, formatDayYear, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
+import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
+import { h } from '../ui/dom.js';
+import { confirmDialog, openSheet } from '../ui/layers.js';
+import { openClubForm } from './clubForm.js';
+
+/** Выбранная неделя и день живут, пока открыто приложение. */
+const view = { monday: null, selected: null };
+
+export function resetLessonsView() {
+  view.monday = null;
+  view.selected = null;
+}
+
+/** «23–29 ноября», «30 ноября – 6 декабря». */
+export function formatWeek(monday) {
+  const sunday = addDays(monday, 6);
+  if (monday.slice(0, 7) === sunday.slice(0, 7)) return `${Number(monday.slice(8))}–${formatDay(sunday)}`;
+  return `${formatDay(monday)} – ${formatDay(sunday)}`;
+}
+
+/** «Вт, Чт · 17:00» или «Пн 16:00, Ср 18:30». */
+export function scheduleText(schedule) {
+  const sorted = [...schedule].sort((a, b) => a.weekday - b.weekday);
+  const times = new Set(sorted.map((s) => s.time));
+  if (times.size === 1) return `${sorted.map((s) => WEEKDAY_SHORT[s.weekday - 1]).join(', ')} · ${sorted[0].time}`;
+  return sorted.map((s) => `${WEEKDAY_SHORT[s.weekday - 1]} ${s.time}`).join(', ');
+}
+
+function data(ctx) {
+  return { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance'), payments: ctx.store.all('payments') };
+}
+
+async function confirmArchive(ctx, club) {
+  const today = ctx.today();
+  const preview = await ctx.store.transact((tx) => previewArchiveClub(tx, club.id, today));
+  const text = preview.count
+    ? `${plural(preview.count, WILL_BE_DELETED)} ${preview.count} ${plural(preview.count, PAYMENT_FORMS)} на сумму ${formatMoney(preview.sum)}. Удаляются неоплаченные платежи со сроком сегодня и позже; просроченные и оплаченные останутся.`
+    : 'Неоплаченных будущих платежей нет. Просроченные и оплаченные останутся.';
+  const ok = await confirmDialog({ title: `Отправить «${club.title}» в архив?`, text, okText: 'В архив', danger: true });
+  if (!ok) return false;
+  return ctx.act((tx) => archiveClub(tx, club.id, today, ctx.now().toISOString()), 'Кружок в архиве');
+}
+
+export function openClubDetails(ctx, clubId) {
+  const club = ctx.store.get('clubs', clubId);
+  if (!club) return null;
+  const today = ctx.today();
+  const child = ctx.store.get('children', club.childId);
+  const institution = club.institutionId ? ctx.store.get('institutions', club.institutionId) : null;
+  const balance = balanceText(clubBalance(club, data(ctx), today));
+  const row = (label, value) => (value ? h('div', { class: 'details__row' }, h('dt', { text: label }), h('dd', { text: value })) : null);
+  return openSheet({
+    title: club.title,
+    content: (layer) => h('div', { class: 'details' },
+      h('p', { class: 'details__amount', 'data-role': 'club-balance', text: balance }),
+      h('dl', { class: 'details__list' },
+        row('Ребёнок', child?.name),
+        row('График', scheduleText(club.schedule)),
+        row('Оплата', PAY_TYPE_LABELS[club.payType]),
+        row('Цена', formatMoney(club.price)),
+        row('День оплаты', club.payDay ? `${club.payDay}-е число` : null),
+        row('В пакете', club.packageSize ? `${club.packageSize} ${plural(club.packageSize, ['занятие', 'занятия', 'занятий'])}` : null),
+        row('Начало', formatDayYear(club.startDate)),
+        row('Учреждение', institution?.name),
+      ),
+      h('div', { class: 'sheet__actions' },
+        club.payType === 'package' && isActive(club)
+          ? h('button', { type: 'button', class: 'btn btn--primary btn--wide', on: { click: async () => { if (await ctx.act((tx) => addPackage(tx, club.id, today), 'Пакет добавлен в оплаты')) layer.close(); } } }, '+ Пакет')
+          : null,
+        isActive(club) ? h('button', { type: 'button', class: 'btn btn--ghost btn--wide', on: { click: () => { layer.close(); openClubForm(ctx, club); } } }, 'Редактировать') : null,
+        isActive(club) ? h('button', { type: 'button', class: 'btn btn--ghost btn--danger-text btn--wide', on: { click: async () => { if (await confirmArchive(ctx, club)) layer.close(); } } }, 'В архив') : null,
+      )),
+  });
+}
+
+function weekStrip(ctx, today, rerender) {
+  const days = weekDates(view.monday);
+  const clubs = ctx.store.all('clubs');
+  const hasLesson = (date) => lessonsOn(date, { clubs, attendance: [] }).length > 0;
+  const shift = (n) => {
+    view.monday = addDays(view.monday, n * 7);
+    view.selected = view.monday <= today && today <= addDays(view.monday, 6) ? today : view.monday;
+    rerender();
+  };
+  return h('div', { class: 'week' },
+    h('div', { class: 'week__head' },
+      h('button', { type: 'button', class: 'btn btn--ghost week__nav', 'aria-label': 'Предыдущая неделя', 'data-key': 'week-prev', on: { click: () => shift(-1) } }, '‹'),
+      h('p', { class: 'week__title', 'data-role': 'week-title', 'aria-live': 'polite', text: formatWeek(view.monday) }),
+      h('button', { type: 'button', class: 'btn btn--ghost week__nav', 'aria-label': 'Следующая неделя', 'data-key': 'week-next', on: { click: () => shift(1) } }, '›'),
+    ),
+    h('div', { class: 'week__days', role: 'group', 'aria-label': 'Дни недели' },
+      days.map((date, i) => h('button', {
+        type: 'button',
+        class: ['week__day', date === view.selected ? 'is-on' : null, date === today ? 'is-today' : null, hasLesson(date) ? 'has-lesson' : null],
+        'aria-pressed': date === view.selected ? 'true' : 'false',
+        'aria-label': `${WEEKDAY_FULL[i]}, ${formatDay(date)}${date === today ? ', сегодня' : ''}${hasLesson(date) ? ', есть занятия' : ''}`,
+        'data-date': date,
+        'data-key': `day-${date}`,
+        on: { click: () => { view.selected = date; rerender(); } },
+      }, h('span', { class: 'week__wd', text: WEEKDAY_SHORT[i] }), h('span', { class: 'week__num', text: String(Number(date.slice(8))) }))),
+    ),
+  );
+}
+
+function dayLessons(ctx, date, today) {
+  const lessons = lessonsOn(date, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance') });
+  if (lessons.length === 0) return h('p', { class: 'card empty__text', text: 'В этот день занятий нет' });
+  const markable = canMark(date, today);
+  return h('ul', { class: 'list', 'data-role': 'day-lessons' }, lessons.map(({ club, time, status }) => {
+    const child = ctx.store.get('children', club.childId);
+    const btn = (s, label) => h('button', {
+      type: 'button', class: ['btn', 'btn--toggle', status === s ? 'is-on' : null],
+      'aria-pressed': status === s ? 'true' : 'false', 'aria-label': `${label}: ${club.title}`,
+      'data-key': `att-${club.id}-${date}-${s}`,
+      on: { click: () => ctx.act((tx) => toggleAttendance(tx, club.id, date, s, today)) },
+    }, label);
+    return h('li', { class: 'row row--lesson', 'data-club': club.id },
+      h('p', { class: 'row__time', text: time }),
+      h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta', text: child?.name ?? '' })),
+      markable
+        ? h('div', { class: 'row__buttons' }, btn('present', 'Был'), btn('absent', 'Не был'))
+        : h('p', { class: 'row__note', text: 'Отметить можно в день занятия' }));
+  }));
+}
+
+function clubCard(ctx, club, today) {
+  const child = ctx.store.get('children', club.childId);
+  const b = clubBalance(club, data(ctx), today);
+  return h('li', {},
+    h('button', { type: 'button', class: 'row row--btn', 'data-club': club.id, 'data-key': `club-${club.id}`, on: { click: () => openClubDetails(ctx, club.id) } },
+      h('span', { class: 'row__main' },
+        h('span', { class: 'row__title', text: club.title }),
+        h('span', { class: 'row__meta', text: [child?.name, scheduleText(club.schedule)].filter(Boolean).join(' · ') })),
+      h('span', { class: ['row__balance', b.type === 'package' && !b.paid ? 'is-unpaid' : null], 'data-role': 'balance', text: balanceText(b) })));
+}
+
+export function renderLessons(ctx) {
+  const today = ctx.today();
+  const rerender = () => ctx.rerender();
+  if (!view.monday) {
+    view.monday = startOfWeek(today);
+    view.selected = today;
+  }
+  const clubs = ctx.store.all('clubs');
+  const active = clubs.filter(isActive);
+  const archived = clubs.filter((c) => !isActive(c));
+
+  return h('section', { class: 'screen', 'data-screen': 'lessons' },
+    h('div', { class: 'screen__head' },
+      h('h1', { class: 'screen__title', text: 'Занятия' }),
+      h('button', { type: 'button', class: 'btn btn--primary', 'data-key': 'add-club', on: { click: () => openClubForm(ctx) } }, '+ Кружок')),
+    weekStrip(ctx, today, rerender),
+    h('section', { class: 'block', 'aria-labelledby': 'sec-day' },
+      h('h2', { class: 'block__title', id: 'sec-day', 'data-role': 'day-title', text: view.selected === today ? `Сегодня, ${formatDay(view.selected)}` : `${WEEKDAY_FULL[weekday(view.selected) - 1]}, ${formatDay(view.selected)}` }),
+      dayLessons(ctx, view.selected, today)),
+    h('section', { class: 'block', 'aria-labelledby': 'sec-clubs' },
+      h('h2', { class: 'block__title', id: 'sec-clubs', text: 'Кружки' }),
+      active.length
+        ? h('ul', { class: 'list', 'data-role': 'clubs' }, active.map((c) => clubCard(ctx, c, today)))
+        : h('p', { class: 'card empty__text', text: 'Кружков пока нет. Добавьте кнопкой «+ Кружок».' }),
+      archived.length
+        ? h('details', { class: 'later' },
+          h('summary', { class: 'later__summary' }, `Архив (${archived.length})`),
+          h('ul', { class: 'list' }, archived.map((c) => clubCard(ctx, c, today))))
+        : null),
+  );
+}
