@@ -80,3 +80,11 @@ test('в APK нет Google Services и Firebase', () => {
   const list = run('unzip', ['-l', APK]);
   assert.doesNotMatch(list, /google-services|firebase|gms\/measurement/i);
 });
+
+test('в APK ровно шесть утверждённых плагинов', () => {
+  const list = JSON.parse(run('unzip', ['-p', APK, 'assets/capacitor.plugins.json']));
+  assert.deepEqual(list.map((p) => p.pkg).sort(), [
+    '@capacitor/app', '@capacitor/app-launcher', '@capacitor/filesystem',
+    '@capacitor/local-notifications', '@capacitor/preferences', '@capacitor/share',
+  ]);
+});

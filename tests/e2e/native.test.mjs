@@ -1,0 +1,235 @@
+// F2, шаг 3: приложение целиком с Android-адаптером. До загрузки страницы подставляется
+// поддельный мост window.Capacitor (isNativePlatform() === true) с плагинами в памяти;
+// Preferences хранятся в localStorage под ключами «native:…», чтобы пережить перезагрузку.
+
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { launchBrowser, startServer } from './helpers.mjs';
+
+let server;
+let browser;
+before(async () => {
+  server = await startServer();
+  browser = await launchBrowser();
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+/** Выполняется в странице до её скриптов. */
+function installFakeCapacitor({ permission }) {
+  const calls = [];
+  const listeners = {};
+  const pending = new Map();
+  const rec = (plugin, method, impl = async () => ({})) => async (arg) => {
+    calls.push({ plugin, method, arg: arg === undefined ? null : JSON.parse(JSON.stringify(arg)) });
+    return impl(arg);
+  };
+  let perm = permission;
+  const plugins = {
+    Preferences: {
+      get: rec('Preferences', 'get', async ({ key }) => ({ value: localStorage.getItem(`native:${key}`) })),
+      set: rec('Preferences', 'set', async ({ key, value }) => { localStorage.setItem(`native:${key}`, value); }),
+      remove: rec('Preferences', 'remove', async ({ key }) => { localStorage.removeItem(`native:${key}`); }),
+    },
+    LocalNotifications: {
+      checkPermissions: rec('LocalNotifications', 'checkPermissions', async () => ({ display: perm })),
+      requestPermissions: rec('LocalNotifications', 'requestPermissions', async () => { perm = 'granted'; return { display: perm }; }),
+      createChannel: rec('LocalNotifications', 'createChannel'),
+      schedule: rec('LocalNotifications', 'schedule', async ({ notifications }) => {
+        for (const n of notifications) pending.set(n.id, n);
+        return { notifications: notifications.map((n) => ({ id: n.id })) };
+      }),
+      cancel: rec('LocalNotifications', 'cancel', async ({ notifications }) => { for (const n of notifications) pending.delete(n.id); }),
+      getPending: rec('LocalNotifications', 'getPending', async () => ({ notifications: [...pending.values()] })),
+      addListener: (event, fn) => { (listeners[event] ??= []).push(fn); },
+    },
+    App: { exitApp: rec('App', 'exitApp'), addListener: (event, fn) => { (listeners[event] ??= []).push(fn); } },
+    Share: { share: rec('Share', 'share') },
+    Filesystem: { writeFile: rec('Filesystem', 'writeFile', async ({ path }) => ({ uri: `file:///cache/${path}` })) },
+    AppLauncher: { openUrl: rec('AppLauncher', 'openUrl', async () => ({ completed: true })) },
+  };
+  window.__native = {
+    calls, pending,
+    emit: (event, data) => (listeners[event] ?? []).forEach((fn) => fn(data)),
+    listenerCount: (event) => (listeners[event] ?? []).length,
+  };
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: (name) => plugins[name] };
+}
+
+async function openNative({ onboarded = true, permission = 'prompt', time = '2026-11-26T07:00:00Z' } = {}) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
+  if (onboarded) {
+    const { emptyState } = await import('../../web/js/data/schema.js');
+    const state = emptyState('2026-01-01T00:00:00.000Z');
+    state.settings.onboarded = true;
+    await context.addInitScript((json) => {
+      if (localStorage.getItem('native:data') === null) localStorage.setItem('native:data', json);
+    }, JSON.stringify(state));
+  }
+  await context.addInitScript(installFakeCapacitor, { permission });
+  const page = await context.newPage();
+  const log = { errors: [], external: [] };
+  page.on('console', (m) => { if (m.type() === 'error') log.errors.push(m.text()); });
+  page.on('pageerror', (e) => log.errors.push(String(e)));
+  page.on('request', (r) => { if (!r.url().startsWith(server.url)) log.external.push(r.url()); });
+  await page.clock.setFixedTime(new Date(time));
+  await page.goto(server.url);
+  await page.locator(onboarded ? '.tabbar' : '.welcome').waitFor();
+  return { context, page, log };
+}
+
+const calls = (page, method) => page.evaluate((m) => window.__native.calls.filter((c) => !m || c.method === m), method);
+const plain = (s) => s.replace(/ /g, ' ').trim();
+
+async function seed(page) {
+  await page.evaluate(async () => {
+    const { getStore, getBackground } = await import('./js/data/index.js');
+    const s = getStore();
+    const c = await s.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+    await s.transact((tx) => tx.create('payments', { title: 'Экскурсия', childId: c.id, category: 'one_time', amount: 150000, dueDate: '2026-12-01', cabinetUrl: 'https://pay.example.ru/kab' }));
+    await getBackground().idle();
+  });
+}
+
+test('выбран Android-адаптер: данные в Preferences, а не в localStorage браузера', async () => {
+  const { context, page, log } = await openNative();
+  try {
+    assert.equal(await page.evaluate(async () => (await import('./js/platform/index.js')).getPlatform().name), 'android');
+    await seed(page);
+    const keys = await page.evaluate(() => Object.keys(localStorage).sort());
+    assert.deepEqual(keys, ['native:data'], 'только Preferences, без kruzhka:data');
+    await page.reload();
+    await page.locator('.tabbar').waitFor();
+    assert.equal(plain(await page.locator('.pay-card__title').textContent()), 'Экскурсия', 'данные пережили перезапуск');
+    assert.deepEqual(log.errors, []);
+    assert.deepEqual(log.external, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('напоминания: разрешение по кнопке; задачи без точных будильников, allowWhileIdle, местное время', async () => {
+  const { context, page, log } = await openNative();
+  try {
+    await seed(page);
+    assert.deepEqual(await calls(page, 'requestPermissions'), [], 'при запуске не спрашиваем');
+    await page.locator('[data-role=reminder-strip]').getByRole('button', { name: 'Включить' }).click();
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.method === 'schedule'));
+    assert.equal((await calls(page, 'requestPermissions')).length, 1);
+    const scheduled = (await calls(page, 'schedule')).flatMap((c) => c.arg.notifications);
+    assert.ok(scheduled.length > 0);
+    for (const n of scheduled) {
+      assert.equal(n.isExactNotification, false);
+      assert.equal(n.schedule.allowWhileIdle, true);
+      assert.equal(n.channelId, 'payments');
+      assert.ok(Number.isInteger(n.id) && n.id > 0 && n.id <= 0x7fffffff);
+    }
+    // Срок 1 декабря, напоминание «завтра» — 30 ноября 19:00 по Москве = 16:00 UTC.
+    const tomorrow = scheduled.find((n) => n.extra.at === '2026-11-30T19:00');
+    assert.equal(tomorrow.schedule.at, '2026-11-30T16:00:00.000Z');
+    assert.equal(plain(tomorrow.body), 'Платёж: Экскурсия · завтра · 1 500 ₽');
+    assert.equal((await calls(page, 'createChannel'))[0].arg.name, 'Напоминания об оплате');
+    assert.deepEqual(log.errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('нажатие на уведомление открывает окно платежа, даже поверх другого окна', async () => {
+  const { context, page } = await openNative();
+  try {
+    await seed(page);
+    const id = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('payments')[0].id);
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    await page.locator('[data-role=about]').click();
+    await page.evaluate((paymentId) => window.__native.emit('localNotificationActionPerformed', {
+      actionId: 'tap', notification: { id: 1, extra: { paymentId, at: '2026-11-30T19:00' } },
+    }), id);
+    assert.equal(await page.locator('dialog[open]').count(), 1);
+    assert.equal(plain(await page.locator('dialog[open] h2').textContent()), 'Экскурсия');
+    assert.equal(await page.locator('.tabbar__item[aria-current=page]').textContent(), 'Оплаты');
+    // Неизвестный платёж (например, удалён) — ничего не происходит.
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__native.emit('localNotificationActionPerformed', { notification: { extra: { paymentId: 'нет-такого', at: 'x' } } }));
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('системная «Назад»: окно → Главная → App.exitApp', async () => {
+  const { context, page } = await openNative();
+  try {
+    await seed(page);
+    const back = () => page.evaluate(() => window.__native.emit('backButton', { canGoBack: false }));
+    assert.equal(await page.evaluate(() => window.__native.listenerCount('backButton')), 1);
+    await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
+    await page.locator('.row', { hasText: 'Экскурсия' }).click();
+    await back();
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'закрылось окно');
+    await back();
+    assert.equal(await page.locator('.tabbar__item[aria-current=page]').textContent(), 'Главная');
+    assert.deepEqual(await calls(page, 'exitApp'), []);
+    await back();
+    assert.equal((await calls(page, 'exitApp')).length, 1, 'с Главной — выход из приложения');
+  } finally {
+    await context.close();
+  }
+});
+
+test('«Оплатить» → кабинет во внешнем браузере (AppLauncher) → возврат → «Вы оплатили?»', async () => {
+  const { context, page, log } = await openNative();
+  try {
+    await seed(page);
+    await page.locator('.pay-card').getByRole('button', { name: 'Оплатить' }).click();
+    assert.deepEqual((await calls(page, 'openUrl')).map((c) => c.arg), [{ url: 'https://pay.example.ru/kab' }]);
+    await page.evaluate(() => window.__native.emit('resume'));
+    assert.equal(plain(await page.locator('dialog[open] h2').textContent()), 'Вы оплатили?');
+    assert.deepEqual(log.external, [], 'страница сама никуда не ходит');
+  } finally {
+    await context.close();
+  }
+});
+
+test('резервная копия: файл во временной папке и «Поделиться»; содержимое — настоящая копия', async () => {
+  const { context, page } = await openNative();
+  try {
+    await seed(page);
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    await page.locator('[data-role=backup-save]').click();
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.method === 'share'));
+    const [write] = await calls(page, 'writeFile');
+    assert.equal(write.arg.path, 'kruzhka-backup-2026-11-26.json');
+    assert.equal(write.arg.directory, 'CACHE');
+    const parsed = await page.evaluate(async (text) => {
+      const { parseBackup } = await import('./js/data/backup.js');
+      return parseBackup(text).data.children.map((c) => c.name);
+    }, write.arg.data);
+    assert.deepEqual(parsed, ['Маша']);
+    const [share] = await calls(page, 'share');
+    assert.deepEqual(share.arg.files, ['file:///cache/kruzhka-backup-2026-11-26.json']);
+    assert.equal(plain(await page.locator('[data-role=last-backup]').textContent()), 'Последняя копия: 26 ноября 2026');
+  } finally {
+    await context.close();
+  }
+});
+
+test('первый запуск на «телефоне» и «Стереть все данные» — через Preferences', async () => {
+  const { context, page } = await openNative({ onboarded: false });
+  try {
+    await page.getByRole('button', { name: 'Пропустить' }).click();
+    assert.ok(await page.evaluate(() => localStorage.getItem('native:data')?.includes('"onboarded":true')));
+    await seed(page);
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    await page.locator('[data-role=wipe]').click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Стереть', exact: true }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Да, стереть всё' }).click();
+    await page.locator('.welcome').waitFor();
+    assert.ok(await page.evaluate(() => localStorage.getItem('native:data').includes('"onboarded":false')));
+    assert.ok((await calls(page, 'remove')).some((c) => c.arg.key === 'data-corrupt'));
+  } finally {
+    await context.close();
+  }
+});

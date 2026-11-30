@@ -23,8 +23,16 @@ function createStorage() {
 // напоминаний можно было проверить тестами. Настоящие уведомления — этап F2.
 function createNotifications() {
   const pending = new Map();
+  const tapHandlers = [];
   let permission = 'prompt';
   return {
+    /** Нажатие на уведомление. В браузере уведомлений нет; tap() — для проверок. */
+    onTap(fn) {
+      tapHandlers.push(fn);
+    },
+    tap(paymentId) {
+      for (const fn of tapHandlers) fn(paymentId);
+    },
     async checkPermission() {
       return permission;
     },

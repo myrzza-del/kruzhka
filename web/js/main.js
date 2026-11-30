@@ -7,7 +7,7 @@ import { installGlobalHandlers, reportError, setErrorNotifier } from './core/err
 import { initStore, setBackground } from './data/index.js';
 import { getPlatform } from './platform/index.js';
 import { openChildForm } from './screens/childForm.js';
-import { checkPaymentReturn } from './screens/paymentDetails.js';
+import { checkPaymentReturn, openPaymentDetails } from './screens/paymentDetails.js';
 import { renderOnboarding } from './screens/onboarding.js';
 import { renderTab, TABS } from './screens/tabs.js';
 import { h, replaceChildren } from './ui/dom.js';
@@ -109,6 +109,14 @@ async function start() {
 
   if (store.settings().onboarded) showApp();
   else showOnboarding();
+
+  // Нажатие на уведомление открывает окно платежа (раздел 10).
+  platform.notifications.onTap((paymentId) => {
+    if (!main.isConnected || !store.get('payments', paymentId)) return;
+    closeAllLayers();
+    showTab('payments');
+    openPaymentDetails(ctx, paymentId);
+  });
 
   // Смена дня, пока приложение открыто (например, после полуночи): досоздать
   // автоплатежи, перепланировать напоминания и обновить экран.
