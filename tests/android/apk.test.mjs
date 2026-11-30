@@ -97,3 +97,15 @@ test('настройки Capacitor внутри APK: отладка WebView и �
   assert.equal(cfg.plugins.CapacitorHttp.enabled, false);
   assert.equal(cfg.server, undefined, 'внешнего адреса для загрузки страниц нет');
 });
+
+test('иконки в APK: адаптивная с монохромным слоем, значок уведомлений, без PNG-иконок', () => {
+  const list = run('unzip', ['-Z1', APK]);
+  for (const f of ['res/mipmap-anydpi-v26/ic_launcher.xml', 'res/mipmap-anydpi-v26/ic_launcher_round.xml', 'res/drawable/ic_stat_kruzhka.xml', 'res/drawable/ic_launcher_monochrome.xml', 'res/drawable/splash.xml']) {
+    assert.match(list, new RegExp(`^${f.replace(/[.]/g, '\\.')}$`, 'm'), f);
+  }
+  assert.doesNotMatch(list, /^res\/mipmap-[^/]+\/ic_launcher[^/]*\.png$/m, 'PNG-иконок нет');
+  assert.doesNotMatch(list, /^res\/drawable[^/]*\/splash\.png$/m, 'заставки Capacitor нет');
+  const adaptive = run(AAPT2, ['dump', 'xmltree', '--file', 'res/mipmap-anydpi-v26/ic_launcher.xml', APK]);
+  assert.match(adaptive, /E: monochrome/);
+  assert.match(badging, /^application: label='Кружка' icon='res\/mipmap-anydpi-v26\/ic_launcher\.xml'/m);
+});

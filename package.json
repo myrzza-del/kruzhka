@@ -10,7 +10,8 @@
     "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/**/*.test.mjs\"",
     "android:sync": "cap sync android",
     "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug --no-daemon --max-workers=1",
-    "test:android": "node --test \"tests/android/**/*.test.mjs\""
+    "test:android": "node --test \"tests/android/**/*.test.mjs\"",
+    "icons": "node android/icon-src/generate.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
