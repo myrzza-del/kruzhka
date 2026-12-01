@@ -31,6 +31,9 @@ export const STATUS_FILTERS = [
 export const STATUS_LABELS = { due: 'К оплате', paid: 'Оплачено', overdue: 'Просрочено' };
 
 export const CHILD_KIND_LABELS = { school: 'Школа', kindergarten: 'Сад' };
+export const CHILD_COLOR_LABELS = {
+  blue: 'Синий', green: 'Зелёный', orange: 'Оранжевый', purple: 'Фиолетовый', raspberry: 'Малиновый', teal: 'Бирюзовый',
+};
 export const INSTITUTION_TYPE_LABELS = { school: 'Школа', kindergarten: 'Сад', club: 'Кружок', other: 'Другое' };
 export const PAY_TYPE_LABELS = { month: 'Абонемент на месяц', package: 'Пакет занятий' };
 

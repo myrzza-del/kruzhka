@@ -1,11 +1,12 @@
 // Занятия (раздел 8): неделя Пн–Вс с переключением, отметки «Был»/«Не был»
 // (не позже сегодня), кружки с остатком, «+ Пакет», архивирование.
 
-import { addDays, startOfWeek, weekday } from '../core/dates.js';
+import { addDays, startOfWeek, toLocalDateTime, weekday } from '../core/dates.js';
 import { formatMoney } from '../core/money.js';
 import { addPackage, archiveClub, previewArchiveClub } from '../domain/actions.js';
 import { attendanceControls } from './attendance.js';
-import { balanceText, canMark, clubBalance, isActive, lessonsOn, weekDates } from '../domain/clubs.js';
+import { childDot, childTone } from './childColor.js';
+import { balanceText, canMark, clubBalance, isActive, lessonsOn, needsMark, weekDates } from '../domain/clubs.js';
 import { formatDay, formatDayYear, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
 import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
 import { h } from '../ui/dom.js';
@@ -85,7 +86,10 @@ export function openClubDetails(ctx, clubId) {
 function weekStrip(ctx, today, rerender) {
   const days = weekDates(view.monday);
   const clubs = ctx.store.all('clubs');
+  const attendance = ctx.store.all('attendance');
+  const nowTime = toLocalDateTime(ctx.now()).slice(11);
   const hasLesson = (date) => lessonsOn(date, { clubs, attendance: [] }).length > 0;
+  const unmarked = (date) => lessonsOn(date, { clubs, attendance }).some((l) => needsMark(l, date, today, nowTime));
   const shift = (n) => {
     view.monday = addDays(view.monday, n * 7);
     view.selected = view.monday <= today && today <= addDays(view.monday, 6) ? today : view.monday;
@@ -100,9 +104,9 @@ function weekStrip(ctx, today, rerender) {
     h('div', { class: 'week__days', role: 'group', 'aria-label': 'Дни недели' },
       days.map((date, i) => h('button', {
         type: 'button',
-        class: ['week__day', date === view.selected ? 'is-on' : null, date === today ? 'is-today' : null, hasLesson(date) ? 'has-lesson' : null],
+        class: ['week__day', date === view.selected ? 'is-on' : null, date === today ? 'is-today' : null, hasLesson(date) ? 'has-lesson' : null, unmarked(date) ? 'has-unmarked' : null],
         'aria-pressed': date === view.selected ? 'true' : 'false',
-        'aria-label': `${WEEKDAY_FULL[i]}, ${formatDay(date)}${date === today ? ', сегодня' : ''}${hasLesson(date) ? ', есть занятия' : ''}`,
+        'aria-label': `${WEEKDAY_FULL[i]}, ${formatDay(date)}${date === today ? ', сегодня' : ''}${hasLesson(date) ? ', есть занятия' : ''}${unmarked(date) ? ', не отмечено посещение' : ''}`,
         'data-date': date,
         'data-key': `day-${date}`,
         on: { click: () => { view.selected = date; rerender(); } },
@@ -115,11 +119,15 @@ function dayLessons(ctx, date, today) {
   const lessons = lessonsOn(date, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance') });
   if (lessons.length === 0) return h('p', { class: 'card empty__text', text: 'В этот день занятий нет' });
   const markable = canMark(date, today);
-  return h('ul', { class: 'list', 'data-role': 'day-lessons' }, lessons.map(({ club, time, status, charged }) => {
+  const nowTime = toLocalDateTime(ctx.now()).slice(11);
+  return h('ul', { class: 'list', 'data-role': 'day-lessons' }, lessons.map((lesson) => {
+    const { club, time, status, charged } = lesson;
     const child = ctx.store.get('children', club.childId);
-    return h('li', { class: 'row row--lesson', 'data-club': club.id },
+    const due = needsMark(lesson, date, today, nowTime);
+    return h('li', { class: ['row', 'row--lesson', ...childTone(child), due ? 'is-due' : null], 'data-club': club.id },
       h('p', { class: 'row__time', text: time }),
-      h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta', text: child?.name ?? '' })),
+      h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta' }, childDot(child), child?.name ?? '')),
+      due ? h('p', { class: 'row__due', 'data-role': 'needs-mark', text: 'Занятие прошло — отметьте посещение' }) : null,
       markable
         ? attendanceControls(ctx, { club, date, status, charged, keyPrefix: `att-${club.id}-${date}` })
         : h('p', { class: 'row__note', text: 'Отметить можно в день занятия' }));
@@ -130,10 +138,10 @@ function clubCard(ctx, club, today) {
   const child = ctx.store.get('children', club.childId);
   const b = clubBalance(club, data(ctx), today);
   return h('li', {},
-    h('button', { type: 'button', class: 'row row--btn', 'data-club': club.id, 'data-key': `club-${club.id}`, on: { click: () => openClubDetails(ctx, club.id) } },
+    h('button', { type: 'button', class: ['row', 'row--btn', ...childTone(child)], 'data-club': club.id, 'data-key': `club-${club.id}`, on: { click: () => openClubDetails(ctx, club.id) } },
       h('span', { class: 'row__main' },
         h('span', { class: 'row__title', text: club.title }),
-        h('span', { class: 'row__meta', text: [child?.name, scheduleText(club.schedule)].filter(Boolean).join(' · ') })),
+        h('span', { class: 'row__meta' }, childDot(child), [child?.name, scheduleText(club.schedule)].filter(Boolean).join(' · '))),
       h('span', { class: ['row__balance', b.type === 'package' && !b.paid ? 'is-unpaid' : null], 'data-role': 'balance', text: balanceText(b) })));
 }
 

@@ -1,7 +1,8 @@
 // Форма ребёнка (раздел 9): имя до 40, школа или сад, класс или группа до 20,
-// год рождения необязательный, учреждение.
+// год рождения необязательный, учреждение, цвет (решение 88).
 
-import { CHILD_KIND_LABELS } from '../domain/labels.js';
+import { nextChildColor } from '../data/schema.js';
+import { CHILD_COLOR_LABELS, CHILD_KIND_LABELS } from '../domain/labels.js';
 import { h } from '../ui/dom.js';
 import { makeForm, radioField, selectField, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
@@ -40,6 +41,12 @@ export function openChildForm(ctx, child = null) {
       label: 'Учреждение', name: 'institutionId', value: child?.institutionId ?? '',
       options: [{ value: '', label: 'Не выбрано' }, ...institutions.map((i) => ({ value: i.id, label: i.name }))],
     }),
+    color: radioField({
+      label: 'Цвет', name: 'color', value: child?.color ?? nextChildColor(ctx.store.all('children')),
+      options: Object.entries(CHILD_COLOR_LABELS).map(([value, label]) => ({
+        value, label: [h('span', { class: ['child-dot', `child-dot--${value}`], 'aria-hidden': 'true' }), label],
+      })),
+    }),
   };
   const currentYear = ctx.now().getFullYear();
 
@@ -55,6 +62,7 @@ export function openChildForm(ctx, child = null) {
           group: v.group.trim(),
           birthYear: v.birthYear.trim() === '' ? null : Number(v.birthYear.trim()),
           institutionId: v.institutionId || null,
+          color: v.color,
         };
         const ok = await ctx.act(
           (tx) => (child ? tx.update('children', child.id, data) : tx.create('children', data)),

@@ -82,6 +82,15 @@ export function lessonsOn(date, { clubs, attendance }) {
     .sort((a, b) => a.time.localeCompare(b.time) || a.club.title.localeCompare(b.club.title, 'ru'));
 }
 
+/**
+ * Занятие прошло, а посещение не отмечено (решение 86): день раньше сегодня
+ * или сегодня, и время начала уже наступило. nowTime — «ЧЧ:ММ».
+ */
+export function needsMark({ time, status }, date, today, nowTime) {
+  if (status !== null) return false;
+  return date < today || (date === today && time <= nowTime);
+}
+
 /** Семь дат недели, начиная с понедельника. */
 export function weekDates(monday) {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));

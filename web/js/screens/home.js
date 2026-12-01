@@ -1,13 +1,15 @@
 // Главная (раздел 6).
 
 import { formatMoney } from '../core/money.js';
-import { isActive, lessonsOn } from '../domain/clubs.js';
+import { toLocalDateTime } from '../core/dates.js';
+import { isActive, lessonsOn, needsMark } from '../domain/clubs.js';
 import { greeting } from '../domain/greeting.js';
 import { CATEGORY_LABELS, formatDay } from '../domain/labels.js';
 import { countdown, monthSummary, nearestPayment, soonAndOverdue } from '../domain/payments.js';
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { attendanceControls } from './attendance.js';
+import { childDot, childTone } from './childColor.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
 import { hasCabinet, openCabinet, openPaymentDetails } from './paymentDetails.js';
@@ -17,9 +19,10 @@ function childName(ctx, id) {
   return ctx.store.get('children', id)?.name ?? '';
 }
 
-function section(title, ...content) {
+/** kind: 'pay' — блоки об оплатах, 'lessons' — о посещениях (решение 87: разные цвета). */
+function section(title, kind, ...content) {
   const id = `sec-${title.replace(/\s+/g, '-')}`;
-  return h('section', { class: 'block', 'aria-labelledby': id },
+  return h('section', { class: ['block', 'block--tinted', `block--${kind}`], 'aria-labelledby': id },
     h('h2', { class: 'block__title', id, text: title }),
     ...content);
 }
@@ -27,7 +30,7 @@ function section(title, ...content) {
 function nearestCard(ctx, p, today) {
   const c = countdown(p, today);
   return h('article', { class: ['card', 'pay-card', `tone-${c.tone}`], 'data-payment': p.id },
-    h('p', { class: 'pay-card__meta' }, [childName(ctx, p.childId), CATEGORY_LABELS[p.category]].filter(Boolean).join(' · ')),
+    h('p', { class: 'pay-card__meta' }, childDot(ctx.store.get('children', p.childId)), [childName(ctx, p.childId), CATEGORY_LABELS[p.category]].filter(Boolean).join(' · ')),
     h('h3', { class: 'pay-card__title', text: p.title }),
     h('p', { class: 'pay-card__amount', text: formatMoney(p.amount) }),
     h('p', { class: 'pay-card__due' },
@@ -54,12 +57,16 @@ function reminderStrip(ctx, p) {
   );
 }
 
-function lessonRow(ctx, { club, time, status, charged }, today) {
-  return h('li', { class: 'row row--lesson', 'data-club': club.id },
+function lessonRow(ctx, lesson, today) {
+  const { club, time, status, charged } = lesson;
+  const child = ctx.store.get('children', club.childId);
+  const due = needsMark(lesson, today, today, toLocalDateTime(ctx.now()).slice(11));
+  return h('li', { class: ['row', 'row--lesson', ...childTone(child), due ? 'is-due' : null], 'data-club': club.id },
     h('p', { class: 'row__time', text: time }),
     h('div', { class: 'row__main' },
       h('p', { class: 'row__title', text: club.title }),
-      h('p', { class: 'row__meta', text: childName(ctx, club.childId) })),
+      h('p', { class: 'row__meta' }, childDot(child), child?.name ?? '')),
+    due ? h('p', { class: 'row__due', 'data-role': 'needs-mark', text: 'Занятие прошло — отметьте посещение' }) : null,
     attendanceControls(ctx, { club, date: today, status, charged, keyPrefix: `att-${club.id}` }),
   );
 }
@@ -67,7 +74,7 @@ function lessonRow(ctx, { club, time, status, charged }, today) {
 function monthBlock(payments, today) {
   const s = monthSummary(payments, today);
   const percent = Math.round(s.progress * 100);
-  return section('Итог месяца',
+  return section('Итог месяца', 'pay',
     h('div', { class: 'card month' },
       h('dl', { class: 'month__grid' },
         h('div', {}, h('dt', { text: 'Оплачено' }), h('dd', { 'data-role': 'month-paid', text: formatMoney(s.paid) })),
@@ -121,12 +128,12 @@ export function renderHome(ctx) {
 
   return h('section', { class: 'screen', 'data-screen': 'home' }, header,
     missedBlock(ctx),
-    section('Ближайший платёж',
+    section('Ближайший платёж', 'pay',
       nearest
         ? [nearestCard(ctx, nearest, today), reminderStrip(ctx, nearest)]
         : h('div', { class: 'card empty' }, h('p', { class: 'empty__title', text: 'Все платежи закрыты' }))),
-    soon.length ? section('Скоро и просрочено', h('ul', { class: 'list' }, soon.map((p) => paymentButtonRow(ctx, p, today)))) : null,
-    section('Сегодня в расписании',
+    soon.length ? section('Скоро и просрочено', 'pay', h('ul', { class: 'list' }, soon.map((p) => paymentButtonRow(ctx, p, today)))) : null,
+    section('Сегодня в расписании', 'lessons',
       lessons.length
         ? h('ul', { class: 'list' }, lessons.map((l) => lessonRow(ctx, l, today)))
         : h('p', { class: 'card empty__text', text: 'Сегодня занятий нет' })),

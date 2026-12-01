@@ -423,7 +423,7 @@ test('сообщение видно поверх открытого окна (н
 });
 
 describe('«Как оплатить» (решение 81)', () => {
-  test('комментарий учреждения и свой комментарий платежа: в окне платежа и в «Отметить оплаченным»; до 200 символов; как текст', async () => {
+  test('комментарий учреждения и свой комментарий платежа: в окне платежа и в «Отметить оплаченным»; до 100 символов; как текст', async () => {
     await withApp({}, async (app) => {
       const { page } = app;
       await seed(page);
@@ -442,9 +442,9 @@ describe('«Как оплатить» (решение 81)', () => {
       // Свой комментарий через форму: перевод строки становится пробелом, теги — просто текст.
       await sheet.getByRole('button', { name: 'Редактировать' }).click();
       const note = page.locator('dialog[open]').getByLabel('Как оплатить');
-      await note.fill('x'.repeat(201));
+      await note.fill('x'.repeat(101));
       await page.locator('dialog[open]').getByRole('button', { name: 'Сохранить' }).click();
-      assert.equal(await text(page.locator('dialog[open] .field--error .field__error')), 'Не длиннее 200 символов');
+      assert.equal(await text(page.locator('dialog[open] .field--error .field__error')), 'Не длиннее 100 символов');
       await note.fill(`Перевод по номеру карты\n${XSS}`);
       await page.locator('dialog[open]').getByRole('button', { name: 'Сохранить' }).click();
       assert.equal(await page.locator('dialog[open]').count(), 0);
@@ -464,7 +464,7 @@ describe('«Как оплатить» (решение 81)', () => {
     });
   });
 
-  test('данные версии 1 открываются: миграция добавляет пустой комментарий, «Был» — списано, «Не был» — нет', async () => {
+  test('данные версии 1 открываются: пустой комментарий, «Был» — списано, «Не был» — нет, цвета детям', async () => {
     // Данные версии 2 делаем приложением, затем убираем новые поля — получаем файл версии 1.
     let v1;
     await withApp({}, async ({ page }) => {
@@ -485,6 +485,7 @@ describe('«Как оплатить» (решение 81)', () => {
     v1.schemaVersion = 1;
     for (const x of [...v1.institutions, ...v1.payments]) delete x.note;
     for (const x of v1.attendance) delete x.charged;
+    for (const x of v1.children) delete x.color;
 
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
     try {
@@ -500,6 +501,7 @@ describe('«Как оплатить» (решение 81)', () => {
         const store = (await import('./js/data/index.js')).getStore();
         return {
           version: store.snapshot().schemaVersion,
+          colors: store.all('children').map((c) => c.color),
           payments: store.all('payments').map((p) => p.id),
           notes: [...store.all('payments'), ...store.all('institutions')].every((x) => x.note === ''),
           attendance: store.all('attendance').map((a) => [a.date, a.status, a.charged]).sort(),
@@ -509,7 +511,7 @@ describe('«Как оплатить» (решение 81)', () => {
       // Платежи версии 1 на месте (кружок при запуске может досоздать свои платежи).
       assert.ok(v1.payments.every((p) => state.payments.includes(p.id)), 'платежи сохранились');
       delete state.payments;
-      assert.deepEqual(state, { version: 2, notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
+      assert.deepEqual(state, { version: 3, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

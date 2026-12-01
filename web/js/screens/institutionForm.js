@@ -32,7 +32,7 @@ export function openInstitutionForm(ctx, inst = null) {
     }),
     note: textAreaField({
       label: 'Как оплатить', name: 'note', value: inst?.note ?? '',
-      hint: 'Необязательно, до 200 символов. Например: по квитанции или переводом по реквизитам',
+      hint: 'Необязательно, до 100 символов. Например: по квитанции или переводом по реквизитам',
     }),
   };
   return openSheet({

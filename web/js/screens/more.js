@@ -11,6 +11,7 @@ import { openChildForm } from './childForm.js';
 import { renderDataBlocks } from './dataBlocks.js';
 import { openInstitutionForm } from './institutionForm.js';
 import { openReminderSettings, remindersSummary } from './reminderSettings.js';
+import { childDot, childTone } from './childColor.js';
 
 /** Текст подтверждения архивирования ребёнка. */
 export function archiveChildText(preview) {
@@ -50,11 +51,11 @@ function openChildDetails(ctx, childId) {
   });
 }
 
-function rowButton({ title, meta, key, onClick, data }) {
+function rowButton({ title, meta, key, onClick, data, child = null }) {
   return h('li', {},
-    h('button', { type: 'button', class: 'row row--btn', 'data-key': key, ...data, on: { click: onClick } },
+    h('button', { type: 'button', class: ['row', 'row--btn', ...childTone(child)], 'data-key': key, ...data, on: { click: onClick } },
       h('span', { class: 'row__main' },
-        h('span', { class: 'row__title', text: title }),
+        h('span', { class: 'row__title' }, childDot(child), title),
         meta ? h('span', { class: 'row__meta', text: meta }) : null)));
 }
 
@@ -73,7 +74,7 @@ export function renderMore(ctx) {
   const institutions = ctx.store.all('institutions');
   const settings = ctx.store.settings();
 
-  const childRow = (c) => rowButton({ title: c.name, meta: childMeta(ctx, c), key: `child-${c.id}`, data: { 'data-child': c.id }, onClick: () => openChildDetails(ctx, c.id) });
+  const childRow = (c) => rowButton({ title: c.name, meta: childMeta(ctx, c), key: `child-${c.id}`, data: { 'data-child': c.id }, child: c, onClick: () => openChildDetails(ctx, c.id) });
 
   return h('section', { class: 'screen', 'data-screen': 'more' },
     h('h1', { class: 'screen__title', text: 'Ещё' }),

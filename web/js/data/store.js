@@ -3,7 +3,7 @@
 // откатывается целиком, а сохранённые данные не меняются.
 
 import { newId } from '../core/ids.js';
-import { COLLECTIONS, DEFAULTS, emptyState, migrate, validateRecord, validateSettings, validateState } from './schema.js';
+import { COLLECTIONS, DEFAULTS, emptyState, migrate, nextChildColor, validateRecord, validateSettings, validateState } from './schema.js';
 
 export const DATA_KEY = 'data';
 export const CORRUPT_KEY = 'data-corrupt';
@@ -137,6 +137,7 @@ export function createStore({ storage, clock = () => new Date(), idGen = newId }
         guardKeys(fields);
         const now = stamp();
         const rec = { id: idGen(), ...DEFAULTS[col], ...structuredClone(fields), createdAt: now, updatedAt: now };
+        if (col === 'children' && !Object.hasOwn(fields, 'color')) rec.color = nextChildColor(draft.children);
         const errors = validateRecord(col, rec);
         if (errors.length) throw new StoreError('Запись не прошла проверку', errors);
         draft[col].push(rec);

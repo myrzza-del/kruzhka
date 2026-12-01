@@ -410,3 +410,33 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .how-to-pay { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: var(--bg); border: 1px solid #8a919c; }
 .how-to-pay__label { margin: 0 0 4px; font-weight: 600; }
 .how-to-pay__text { margin: 0; overflow-wrap: anywhere; white-space: normal; }
+
+/* Блоки Главной: оплаты — голубой фон, посещения — зелёный (решение 87). */
+.block--tinted { padding: 12px; border-radius: var(--radius); }
+.block--pay { background: #e3edf8; }
+.block--lessons { background: #e2f2e7; }
+.block--tinted .block__title::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 1px;
+}
+.block--pay .block__title::before { background: var(--primary); }
+.block--lessons .block__title::before { background: var(--ok); }
+
+/* Цвет ребёнка (решение 88): все цвета ≥ 3:1 на белом. */
+.child-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; flex: none; }
+.child-tone { border-left-width: 6px; }
+.child-dot--blue { background: #1f5fa6; }      .child--blue { border-left-color: #1f5fa6; }
+.child-dot--green { background: #2e7d32; }     .child--green { border-left-color: #2e7d32; }
+.child-dot--orange { background: #b45309; }    .child--orange { border-left-color: #b45309; }
+.child-dot--purple { background: #7b3fa0; }    .child--purple { border-left-color: #7b3fa0; }
+.child-dot--raspberry { background: #c2185b; } .child--raspberry { border-left-color: #c2185b; }
+.child-dot--teal { background: #00796b; }      .child--teal { border-left-color: #00796b; }
+.choice__item .child-dot { margin: 0 6px 0 2px; }
+
+/* Прошедшее неотмеченное занятие (решение 86). */
+.row--lesson.is-due { background: #fff4d6; border-top-color: var(--warn); border-right-color: var(--warn); border-bottom-color: var(--warn); }
+.row--lesson.is-due:not(.child-tone) { border-left-color: var(--warn); }
+.row__due { margin: 0; width: 100%; color: var(--warn); font-weight: 600; font-size: 0.9375rem; }
+.week__day.has-unmarked::before {
+  content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
+  background: #d97706; box-shadow: 0 0 0 2px var(--surface);
+}

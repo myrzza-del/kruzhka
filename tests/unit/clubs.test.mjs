@@ -272,3 +272,13 @@ test('Н1: оплаченные автоплатежи при смене дат�
   await store.transact((tx) => updateClub(tx, pack.id, { startDate: '2026-12-07' }));
   assert.deepEqual(store.all('payments').filter((p) => p.clubId === pack.id).map((p) => p.dueDate), ['2026-12-07']);
 });
+
+test('решение 86: занятие прошло и не отмечено — needsMark', async () => {
+  const { needsMark } = await import('../../web/js/domain/clubs.js');
+  const l = (time, status = null) => ({ time, status });
+  assert.equal(needsMark(l('17:00'), '2026-11-26', '2026-11-26', '16:59'), false, 'ещё не началось');
+  assert.equal(needsMark(l('17:00'), '2026-11-26', '2026-11-26', '17:00'), true, 'началось');
+  assert.equal(needsMark(l('17:00'), '2026-11-24', '2026-11-26', '08:00'), true, 'прошлый день');
+  assert.equal(needsMark(l('17:00', 'absent'), '2026-11-24', '2026-11-26', '08:00'), false, 'отмечено');
+  assert.equal(needsMark(l('09:00'), '2026-11-27', '2026-11-26', '23:00'), false, 'будущий день');
+});

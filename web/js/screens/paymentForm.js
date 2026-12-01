@@ -82,7 +82,7 @@ export function openPaymentForm(ctx, payment = null, onSaved) {
     }),
     note: textAreaField({
       label: 'Как оплатить', name: 'note', value: payment?.note ?? '',
-      hint: 'Необязательно, до 200 символов. Например: по квитанции или переводом по реквизитам',
+      hint: 'Необязательно, до 100 символов. Например: по квитанции или переводом по реквизитам',
     }),
     remind: checkboxField({ label: 'Напоминать', name: 'remind', checked: payment ? payment.remind : true }),
   };

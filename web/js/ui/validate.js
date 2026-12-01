@@ -28,11 +28,11 @@ export function dateError(value, emptyText) {
   return emptyText;
 }
 
-/** Комментарий «Как оплатить» (решение 81): любой текст в одну строку, до 200 символов. */
+/** Комментарий «Как оплатить» (решения 81 и 85): любой текст в одну строку, в форме до 100 символов. */
 export function cleanNote(value) {
   return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/ {2,}/g, ' ').trim();
 }
 
-export function noteError(value, max = 200) {
+export function noteError(value, max = 100) {
   return [...cleanNote(value)].length > max ? `Не длиннее ${max} символов` : null;
 }

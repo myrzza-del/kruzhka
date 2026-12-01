@@ -10,8 +10,18 @@ import { safeHttpUrl } from '../core/url.js';
 
 // Версия 2 (F2): комментарий «Как оплатить» у платежа и учреждения (решение 81),
 // «Не был» со списанием или переносом занятия (решение 82).
-export const SCHEMA_VERSION = 2;
+// Версия 3: цвет ребёнка (решение 88).
+export const SCHEMA_VERSION = 3;
+// Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
+export const CHILD_COLORS = ['blue', 'green', 'orange', 'purple', 'raspberry', 'teal'];
+
+/** Цвет нового ребёнка: первый, которого нет у детей без архива; если заняты все — по кругу. */
+export function nextChildColor(children) {
+  const active = children.filter((c) => !c.archivedAt);
+  const used = new Set(active.map((c) => c.color));
+  return CHILD_COLORS.find((c) => !used.has(c)) ?? CHILD_COLORS[active.length % CHILD_COLORS.length];
+}
 
 export const CATEGORIES = ['school_meals', 'school_fee', 'one_time', 'club', 'kindergarten', 'other'];
 export const CHILD_KINDS = ['school', 'kindergarten'];
@@ -85,6 +95,7 @@ export const FIELDS = {
     group: v.text(0, 20),
     birthYear: v.intOrNull(1990, 2100),
     institutionId: v.idOrNull(),
+    color: v.oneOf(CHILD_COLORS),
     archivedAt: v.tsOrNull(),
     ...stamps,
   },
@@ -321,6 +332,14 @@ export const MIGRATIONS = {
     payments: Array.isArray(d.payments) ? d.payments.map((x) => ({ ...x, note: '' })) : d.payments,
     attendance: Array.isArray(d.attendance) ? d.attendance.map((x) => ({ ...x, charged: x?.status === 'present' })) : d.attendance,
   }),
+  // 2 → 3: цвета детям по порядку добавления; порядок записей в данных не меняется.
+  2: (d) => {
+    if (!Array.isArray(d.children)) return d;
+    const order = d.children.map((_, i) => i)
+      .sort((a, b) => String(d.children[a]?.createdAt).localeCompare(String(d.children[b]?.createdAt)) || a - b);
+    const colorOf = new Map(order.map((i, k) => [i, CHILD_COLORS[k % CHILD_COLORS.length]]));
+    return { ...d, children: d.children.map((x, i) => ({ ...x, color: colorOf.get(i) })) };
+  },
 };
 
 /**

@@ -7,6 +7,7 @@ import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { checkboxField, makeForm, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
+import { openReminderSettings } from './reminderSettings.js';
 import { dateError } from '../ui/validate.js';
 
 export function validatePaidDate(value, today) {
@@ -75,6 +76,12 @@ export function openPaymentReminder(ctx, payment) {
         onSubmit: async (v) => {
           if (await ctx.act((tx) => tx.update('payments', payment.id, { remind: v.remind }), 'Сохранено')) layer.close();
         },
-      })),
+      }),
+      // Решение 89: переход к общим настройкам напоминаний (время, за сколько дней).
+      h('button', {
+        type: 'button', class: 'btn btn--ghost btn--wide', 'data-key': 'reminder-settings-open',
+        on: { click: () => { layer.close(); openReminderSettings(ctx); } },
+      }, 'Настроить напоминания'),
+    ),
   });
 }

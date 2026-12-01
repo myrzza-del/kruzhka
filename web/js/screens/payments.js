@@ -7,6 +7,7 @@ import { paymentsView } from '../domain/payments.js';
 import { h } from '../ui/dom.js';
 import { openPaymentForm } from './paymentForm.js';
 import { dueLine, openPaymentDetails } from './paymentDetails.js';
+import { childDot, childTone } from './childColor.js';
 
 /** Фильтры живут, пока открыто приложение. */
 const filters = { status: 'all', category: 'all', childId: null };
@@ -23,13 +24,13 @@ export function paymentButtonRow(ctx, p, today) {
   const due = dueLine(p, today);
   return h('li', {},
     h('button', {
-      type: 'button', class: 'row row--btn', 'data-payment': p.id, 'data-key': `pay-row-${p.id}`,
+      type: 'button', class: ['row', 'row--btn', ...childTone(child)], 'data-payment': p.id, 'data-key': `pay-row-${p.id}`,
       on: { click: () => openPaymentDetails(ctx, p.id) },
     },
     h('span', { class: 'row__main' },
       h('span', { class: 'row__title', text: p.title }),
       h('span', { class: 'row__meta' },
-        child?.name ?? '', child ? ' · ' : '',
+        childDot(child), child?.name ?? '', child ? ' · ' : '',
         h('span', { class: ['countdown', `tone-${due.tone}`], 'data-role': 'due', text: due.text }))),
     h('span', { class: 'row__amount', text: formatMoney(p.amount) }),
     ));

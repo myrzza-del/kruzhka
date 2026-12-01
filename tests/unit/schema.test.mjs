@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Entitlements } from '../../web/js/core/entitlements.js';
 import { isId, newId } from '../../web/js/core/ids.js';
 import {
-  CATEGORIES, emptyState, FIELDS, migrate, SCHEMA_VERSION, validateRecord, validateState,
+  CATEGORIES, CHILD_COLORS, emptyState, FIELDS, migrate, nextChildColor, SCHEMA_VERSION, validateRecord, validateState,
 } from '../../web/js/data/schema.js';
 import { seqIds } from './fixtures.mjs';
 
@@ -12,7 +12,7 @@ const ids = seqIds();
 const stamps = { createdAt: NOW, updatedAt: NOW };
 
 function child(extra = {}) {
-  return { id: ids(), name: 'Маша', kind: 'school', group: '3 «Б»', birthYear: null, institutionId: null, archivedAt: null, ...stamps, ...extra };
+  return { id: ids(), name: 'Маша', kind: 'school', group: '3 «Б»', birthYear: null, institutionId: null, color: 'blue', archivedAt: null, ...stamps, ...extra };
 }
 function payment(childId, extra = {}) {
   return {
@@ -169,7 +169,7 @@ test('миграции: цепочка версий, новая версия о�
   assert.throws(() => migrate(src, { migrations: { 1: (d) => d }, target: 3 }), /Нет миграции с версии 2/);
 });
 
-test('миграция 1 → 2: старые данные открываются без потерь; «Не был» — не списано', () => {
+test('миграция 1 → 3: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
   const v1 = {
     schemaVersion: 1,
     settings: emptyState(NOW).settings,
@@ -180,6 +180,7 @@ test('миграция 1 → 2: старые данные открываются
     attendance: [],
   };
   const c = v1.children[0];
+  delete c.color;
   const k = club(c.id);
   v1.clubs.push(k);
   const pay = payment(c.id);
@@ -190,13 +191,38 @@ test('миграция 1 → 2: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 2);
+  assert.equal(v2.schemaVersion, 3);
+  assert.equal(v2.children[0].color, 'blue');
   assert.deepEqual(validateState(v2), []);
   assert.equal(v2.payments[0].note, '');
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 2);
+  assert.equal(SCHEMA_VERSION, 3);
+});
+
+test('миграция 2 → 3: цвета детям по порядку добавления, порядок записей не меняется', () => {
+  const at = (iso) => ({ createdAt: iso, updatedAt: iso });
+  const kids = [
+    child({ name: 'Петя', ...at('2026-02-01T00:00:00.000Z') }),
+    child({ name: 'Маша', ...at('2026-01-01T00:00:00.000Z') }),
+    child({ name: 'Оля', ...at('2026-03-01T00:00:00.000Z'), archivedAt: '2026-04-01T00:00:00.000Z' }),
+  ];
+  for (const k of kids) delete k.color;
+  const v2 = { ...emptyState(NOW), schemaVersion: 2, children: kids };
+  const v3 = migrate(v2);
+  assert.deepEqual(v3.children.map((c) => [c.name, c.color]), [['Петя', 'green'], ['Маша', 'blue'], ['Оля', 'orange']]);
+  assert.deepEqual(validateState(v3), []);
+});
+
+test('цвет нового ребёнка — первый свободный среди детей без архива', () => {
+  assert.equal(nextChildColor([]), 'blue');
+  assert.equal(nextChildColor([{ color: 'blue' }, { color: 'orange' }]), 'green');
+  assert.equal(nextChildColor([{ color: 'blue', archivedAt: NOW }]), 'blue', 'цвет архивного свободен');
+  const six = CHILD_COLORS.map((color) => ({ color }));
+  assert.equal(nextChildColor(six), 'blue', 'все заняты — по кругу');
+  assert.equal(nextChildColor([...six, { color: 'blue' }]), 'green');
+  assert.ok(validateRecord('children', child({ color: 'red' })).some((e) => e.includes('color')), 'чужой цвет не принимается');
 });
 
 test('комментарий «Как оплатить» до 200 символов; «Был» всегда списан', () => {

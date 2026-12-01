@@ -10,16 +10,16 @@ test('cleanNote: переводы строк и табуляция — проб�
   assert.equal(cleanNote(''), '');
 });
 
-test('noteError: до 200 символов включительно (эмодзи — один символ)', () => {
-  assert.equal(noteError('я'.repeat(200)), null);
-  assert.equal(noteError('😀'.repeat(200)), null);
-  assert.equal(noteError('я'.repeat(201)), 'Не длиннее 200 символов');
-  assert.equal(noteError(`${'я'.repeat(199)}\n\n`), null, 'переводы строк по краям не считаются');
+test('noteError: в форме до 100 символов включительно (решение 85; эмодзи — один символ)', () => {
+  assert.equal(noteError('я'.repeat(100)), null);
+  assert.equal(noteError('😀'.repeat(100)), null);
+  assert.equal(noteError('я'.repeat(101)), 'Не длиннее 100 символов');
+  assert.equal(noteError(`${'я'.repeat(99)}\n\n`), null, 'переводы строк по краям не считаются');
 });
 
 test('формы платежа и учреждения проверяют «Как оплатить»', () => {
-  const pay = { title: 'Взнос', childId: 'c', amount: '700', dueDate: '2026-12-02', paid: false, paidDate: '', cabinetUrl: '', note: 'x'.repeat(201) };
-  assert.equal(validatePayment(pay, '2026-11-26').note, 'Не длиннее 200 символов');
+  const pay = { title: 'Взнос', childId: 'c', amount: '700', dueDate: '2026-12-02', paid: false, paidDate: '', cabinetUrl: '', note: 'x'.repeat(101) };
+  assert.equal(validatePayment(pay, '2026-11-26').note, 'Не длиннее 100 символов');
   assert.equal(validatePayment({ ...pay, note: 'Перевод' }, '2026-11-26').note, undefined);
-  assert.equal(validateInstitution({ name: 'Школа', cabinetUrl: '', note: 'x'.repeat(201) }).note, 'Не длиннее 200 символов');
+  assert.equal(validateInstitution({ name: 'Школа', cabinetUrl: '', note: 'x'.repeat(101) }).note, 'Не длиннее 100 символов');
 });
