@@ -34,20 +34,19 @@ export function cancelPaid(tx, paymentId) {
 }
 
 /**
- * Платёж кружка, который удалять нельзя: кружок ещё работает и создаст платёж заново.
- * Платёж кружка из архива удаляется как обычный (решение 93).
+ * Удаление: оплаченный — сначала «Отменить оплату». Платёж кружка тоже удаляется (решение 101):
+ * месяц запоминается у кружка, и кружок не создаёт платёж за него заново. Остаток и срок
+ * абонемента считаются по оставшимся платежам — пересчитываются сами.
  */
-export function isLockedClubPayment(p, clubs) {
-  if (!p.auto) return false;
-  const club = clubs.find((c) => c.id === p.clubId);
-  return !!club && club.archivedAt === null;
-}
-
-/** Удаление: оплаченный — сначала «Отменить оплату»; созданный работающим кружком не удаляется. */
 export function deletePayment(tx, paymentId) {
   const p = findOrFail(tx, 'payments', paymentId);
   if (!isUnpaid(p)) throw new DomainError('Сначала отмените оплату');
-  if (isLockedClubPayment(p, tx.all('clubs'))) throw new DomainError('Платёж создан кружком. Чтобы убрать его, отправьте кружок в архив.');
+  if (p.auto && p.clubMonth !== null) {
+    const club = tx.all('clubs').find((c) => c.id === p.clubId);
+    if (club && !club.skippedMonths.includes(p.clubMonth)) {
+      tx.update('clubs', club.id, { skippedMonths: [...club.skippedMonths, p.clubMonth].sort() });
+    }
+  }
   tx.softDelete('payments', p.id);
 }
 
@@ -101,6 +100,7 @@ export function ensureClubPayments(tx, clubId, today) {
   const club = findOrFail(tx, 'clubs', clubId);
   if (club.archivedAt !== null || club.payType === 'package') return 0;
   const existing = new Set(tx.all('payments').filter((p) => p.clubId === club.id && p.clubMonth !== null).map((p) => p.clubMonth));
+  for (const m of club.skippedMonths ?? []) existing.add(m); // удалены вручную (решение 101)
   const startMonth = monthOf(club.startDate);
   let created = 0;
   for (const month of clubPaymentMonths(club, today)) {
@@ -114,14 +114,15 @@ export function ensureClubPayments(tx, clubId, today) {
 /**
  * За какие месяцы нужны платежи. Абонемент: этот и два следующих.
  * По итогам месяца (решение 99): прошедшие месяцы, платёж появляется 1-го числа следующего;
- * не раньше месяца перед добавлением кружка или сменой типа — старые квитанции, скорее всего, уже оплачены.
+ * начиная с месяца добавления кружка или смены типа. Квитанцию за месяц перед этим создают
+ * createClub и changeClubPayType — только если её нечем покрыть, без дублей.
  */
 function clubPaymentMonths(club, today) {
   const current = monthOf(today);
   if (club.payType === 'month') return [0, 1, 2].map((i) => addMonths(current, i));
   const since = club.payTypeSince ?? today; // у кружка «по итогам месяца» дата всегда есть: createClub и changeClubPayType её ставят
   const months = [];
-  for (let m = addMonths(monthOf(since), -1); m < current; m = addMonths(m, 1)) months.push(m);
+  for (let m = monthOf(since); m < current; m = addMonths(m, 1)) months.push(m);
   return months;
 }
 
@@ -140,7 +141,10 @@ export function ensureAllClubPayments(tx, today) {
 export function createClub(tx, fields, today) {
   const club = tx.create('clubs', fields.payType === 'postpay' ? { ...fields, payTypeSince: today } : fields);
   if (club.payType === 'package') tx.create('payments', clubPaymentFields(club, { dueDate: club.startDate, packageLessons: club.packageSize }));
-  else ensureClubPayments(tx, club.id, today);
+  else if (club.payType === 'postpay') {
+    const prev = addMonths(monthOf(today), -1);
+    if (prev >= monthOf(club.startDate) && !club.skippedMonths?.includes(prev)) tx.create('payments', clubPaymentFields(club, { clubMonth: prev, dueDate: monthDueDate(club, prev) }));
+  } else ensureClubPayments(tx, club.id, today);
   return club;
 }
 
@@ -198,16 +202,52 @@ export function updateClub(tx, clubId, patch) {
   return updated;
 }
 
-/** Смена типа оплаты (решение 97): что удалится — все неоплаченные платежи, созданные кружком. */
-export function previewChangePayType(tx, clubId) {
-  const removed = tx.all('payments').filter((p) => p.clubId === clubId && p.auto && isUnpaid(p));
-  return { count: removed.length, sum: sumMoney(removed.map((p) => p.amount)), ids: removed.map((p) => p.id) };
+/**
+ * План смены типа оплаты (решения 97 и 100). Привязанный платёж не дублируется, а обновляется:
+ * ближайший неоплаченный платёж кружка становится платежом нового типа (сумма — новая цена,
+ * срок и месяц — по новому типу), остальные неоплаченные удаляются, оплаченные не трогаются.
+ * Чем стать: пакет — платёж за пакет со сроком сегодня; абонемент — ближайший месяц, ещё
+ * не покрытый платежом кружка; «по итогам месяца» — квитанция за прошлый месяц, если он
+ * не покрыт и кружок тогда уже шёл. Нечем стать — неоплаченный платёж удаляется.
+ * @returns {{ keep: object | null, target: object | null, removed: { count: number, sum: number, ids: string[] } }}
+ */
+function planPayTypeChange(tx, club, patch, today) {
+  const updated = { ...club, ...patch, payTypeSince: today };
+  const mine = tx.all('payments').filter((p) => p.clubId === club.id);
+  const unpaid = mine.filter((p) => p.auto && isUnpaid(p)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const covered = new Set(mine.filter((p) => !unpaid.includes(p) && p.clubMonth !== null).map((p) => p.clubMonth));
+  for (const m of club.skippedMonths ?? []) covered.add(m);
+  const startMonth = monthOf(updated.startDate);
+  const free = (m) => m >= startMonth && !covered.has(m);
+  let target = null;
+  if (updated.payType === 'package') {
+    target = { clubMonth: null, packageLessons: updated.packageSize, dueDate: today };
+  } else if (updated.payType === 'month') {
+    const m = [0, 1, 2].map((i) => addMonths(monthOf(today), i)).find(free);
+    if (m) target = { clubMonth: m, packageLessons: null, dueDate: monthDueDate(updated, m) };
+  } else {
+    const prev = addMonths(monthOf(today), -1);
+    if (free(prev)) target = { clubMonth: prev, packageLessons: null, dueDate: monthDueDate(updated, prev) };
+  }
+  if (target) Object.assign(target, { amount: updated.price, amountEdited: false, title: updated.title, institutionId: updated.institutionId });
+  const keep = target ? unpaid[0] ?? null : null;
+  const removed = unpaid.filter((p) => p !== keep);
+  return {
+    keep, target: keep ? target : null,
+    removed: { count: removed.length, sum: sumMoney(removed.map((p) => p.amount)), ids: removed.map((p) => p.id) },
+  };
+}
+
+/** Что произойдёт при смене типа — для окна подтверждения. */
+export function previewChangePayType(tx, clubId, patch, today) {
+  return planPayTypeChange(tx, findOrFail(tx, 'clubs', clubId), patch, today);
 }
 
 /**
- * Смена типа оплаты (решение владельца 97). Неоплаченные платежи старого типа удаляются,
- * оплаченные остаются в истории. Абонемент получает платежи на три месяца, пакет — платёж
- * со сроком сегодня. Дата смены запоминается: остаток пакета считается по отметкам с неё.
+ * Смена типа оплаты (решения владельца 97 и 100): см. planPayTypeChange. Затем абонемент
+ * досоздаёт платежи на этот и два следующих месяца; у пакета новый пакет — кнопкой «+ Пакет»;
+ * «по итогам месяца» — квитанции с 1-го числа следующего месяца. Дата смены запоминается:
+ * остаток пакета считается по отметкам с неё.
  * patch — все поля формы кружка, включая новый payType, payDay и packageSize.
  */
 export function changeClubPayType(tx, clubId, patch, today) {
@@ -215,12 +255,12 @@ export function changeClubPayType(tx, clubId, patch, today) {
   if (club.archivedAt !== null) throw new DomainError('Кружок в архиве');
   if (patch.payType === club.payType) throw new DomainError('Тип оплаты не изменился');
   if (Object.hasOwn(patch, 'childId') && patch.childId !== club.childId) throw new DomainError('Ребёнка кружка сменить нельзя');
-  const preview = previewChangePayType(tx, clubId);
-  for (const id of preview.ids) tx.softDelete('payments', id);
-  const updated = tx.update('clubs', club.id, { ...patch, payTypeSince: today });
-  if (updated.payType === 'package') tx.create('payments', clubPaymentFields(updated, { dueDate: today, packageLessons: updated.packageSize }));
-  else ensureClubPayments(tx, club.id, today);
-  return preview;
+  const plan = planPayTypeChange(tx, club, patch, today);
+  for (const id of plan.removed.ids) tx.softDelete('payments', id);
+  tx.update('clubs', club.id, { ...patch, payTypeSince: today });
+  if (plan.keep) tx.update('payments', plan.keep.id, plan.target);
+  ensureClubPayments(tx, club.id, today);
+  return plan;
 }
 
 /** Что удалит архивирование кружка: неоплаченные будущие платежи (срок сегодня и позже). */

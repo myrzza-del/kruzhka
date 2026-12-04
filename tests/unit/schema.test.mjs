@@ -25,7 +25,7 @@ function club(childId, extra = {}) {
   return {
     id: ids(), childId, title: 'Шахматы', institutionId: null, payType: 'month', price: 400000, payDay: 5,
     packageSize: null, startDate: '2026-11-03', schedule: [{ weekday: 2, time: '17:00' }, { weekday: 4, time: '17:00' }],
-    payTypeSince: null, archivedAt: null, ...stamps, ...extra,
+    payTypeSince: null, skippedMonths: [], archivedAt: null, ...stamps, ...extra,
   };
 }
 
@@ -102,6 +102,11 @@ test('кружок: абонемент, пакет и по итогам меся
   assert.ok(validateRecord('clubs', club(c.id, { payType: 'postpay', payDay: null })).length);
   assert.ok(validateRecord('clubs', club(c.id, { payType: 'postpay', packageSize: 8 })).length);
   assert.ok(validateRecord('clubs', club(c.id, { payType: 'yearly' })).length);
+  // Решение 101: удалённые вручную месяцы — ГГГГ-ММ без повторов.
+  assert.deepEqual(validateRecord('clubs', club(c.id, { skippedMonths: ['2026-11', '2026-12'] })), []);
+  assert.ok(validateRecord('clubs', club(c.id, { skippedMonths: ['2026-11', '2026-11'] })).length);
+  assert.ok(validateRecord('clubs', club(c.id, { skippedMonths: ['ноябрь'] })).length);
+  assert.ok(validateRecord('clubs', club(c.id, { skippedMonths: null })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [{ weekday: 2, time: '17:00' }, { weekday: 2, time: '18:00' }] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [{ weekday: 8, time: '17:00' }] })).length);
@@ -174,7 +179,7 @@ test('миграции: цепочка версий, новая версия о�
   assert.throws(() => migrate(src, { migrations: { 1: (d) => d }, target: 3 }), /Нет миграции с версии 2/);
 });
 
-test('миграция 1 → 5: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
+test('миграция 1 → 6: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
   const v1 = {
     schemaVersion: 1,
     settings: emptyState(NOW).settings,
@@ -188,6 +193,7 @@ test('миграция 1 → 5: старые данные открываются
   delete c.color;
   const k = club(c.id);
   delete k.payTypeSince;
+  delete k.skippedMonths;
   v1.clubs.push(k);
   const pay = payment(c.id);
   delete pay.note;
@@ -197,8 +203,9 @@ test('миграция 1 → 5: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 5);
+  assert.equal(v2.schemaVersion, 6);
   assert.equal(v2.clubs[0].payTypeSince, null);
+  assert.deepEqual(v2.clubs[0].skippedMonths, []);
   assert.equal(v2.payments[0].validUntil, null);
   assert.equal(v2.children[0].color, 'blue');
   assert.deepEqual(validateState(v2), []);
@@ -206,7 +213,7 @@ test('миграция 1 → 5: старые данные открываются
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 5);
+  assert.equal(SCHEMA_VERSION, 6);
 });
 
 test('миграция 2 → 4: цвета детям по порядку добавления, порядок записей не меняется', () => {

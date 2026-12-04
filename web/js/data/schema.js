@@ -13,7 +13,8 @@ import { safeHttpUrl } from '../core/url.js';
 // Версия 3: цвет ребёнка (решение 88).
 // Версия 4: цвета радуги (решение 92), срок абонемента у оплаты (решение 91).
 // Версия 5: дата смены типа оплаты кружка (решение 97).
-export const SCHEMA_VERSION = 5;
+// Версия 6: месяцы, платежи за которые удалены вручную, — кружок их не создаёт заново (решение 101).
+export const SCHEMA_VERSION = 6;
 // Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
 /** Семь цветов радуги — порядок выбора в форме ребёнка. */
@@ -86,6 +87,11 @@ const v = {
     }
     return null;
   },
+  months: () => (x) => {
+    if (!Array.isArray(x) || x.length > 1200) return 'список месяцев';
+    if (!x.every(isMonthString) || new Set(x).size !== x.length) return 'месяцы ГГГГ-ММ без повторов';
+    return null;
+  },
   offsets: () => (x) => {
     if (!Array.isArray(x) || x.length < 1) return 'нужен хотя бы один срок';
     if (new Set(x).size !== x.length || !x.every((o) => REMINDER_OFFSETS.includes(o))) return 'сроки: 3, 1, 0 дней';
@@ -148,6 +154,7 @@ export const FIELDS = {
     startDate: v.date(),
     schedule: v.schedule(),
     payTypeSince: v.dateOrNull(),
+    skippedMonths: v.months(),
     archivedAt: v.tsOrNull(),
     ...stamps,
   },
@@ -180,7 +187,7 @@ export const DEFAULTS = {
     paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null,
     clubMonth: null, packageLessons: null, auto: false, amountEdited: false, deletedAt: null,
   },
-  clubs: { institutionId: null, payDay: null, packageSize: null, payTypeSince: null, archivedAt: null },
+  clubs: { institutionId: null, payDay: null, packageSize: null, payTypeSince: null, skippedMonths: [], archivedAt: null },
   attendance: { charged: true },
 };
 
@@ -361,6 +368,8 @@ export const MIGRATIONS = {
   }),
   // 4 → 5: тип оплаты кружков не менялся.
   4: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, payTypeSince: null })) : d.clubs }),
+  // 5 → 6: вручную удалённых платежей кружка ещё не было.
+  5: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, skippedMonths: [] })) : d.clubs }),
 };
 
 /**

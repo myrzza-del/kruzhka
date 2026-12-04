@@ -88,22 +88,23 @@ function scheduleField(initial = []) {
   };
 }
 
-/** Подтверждение смены типа оплаты (решение 97): что удалится и что создастся. */
-async function confirmPayTypeChange(ctx, club, payType) {
-  const preview = await ctx.store.transact((tx) => previewChangePayType(tx, club.id));
-  const removed = preview.count
-    ? `Удалятся неоплаченные платежи кружка: ${preview.count} ${plural(preview.count, PAYMENT_FORMS)} на сумму ${formatMoney(preview.sum)}.`
-    : 'Неоплаченных платежей кружка нет.';
-  const created = {
-    package: 'Будет создан платёж за пакет со сроком сегодня. Остаток пакета считается по отметкам с сегодняшнего дня.',
-    month: 'Будут созданы платежи абонемента на этот и два следующих месяца. Срок абонемента считается с даты оплаты.',
-    postpay: 'Платёж за месяц будет появляться 1-го числа следующего месяца, срок — день оплаты.',
-  }[payType];
-  return confirmDialog({
-    title: 'Сменить тип оплаты?',
-    text: `«${PAY_TYPE_LABELS[club.payType]}» → «${PAY_TYPE_LABELS[payType]}». ${removed} Оплаченные останутся. ${created} Отметки посещений сохранятся.`,
-    okText: 'Сменить',
-  });
+/** Подтверждение смены типа оплаты (решения 97 и 100): какой платёж обновится, что удалится. */
+async function confirmPayTypeChange(ctx, club, patch, today) {
+  const plan = await ctx.store.transact((tx) => previewChangePayType(tx, club.id, patch, today));
+  const parts = [`«${PAY_TYPE_LABELS[club.payType]}» → «${PAY_TYPE_LABELS[patch.payType]}».`];
+  if (plan.keep) {
+    parts.push(`Неоплаченный платёж ${formatMoney(plan.keep.amount)} до ${formatDay(plan.keep.dueDate)} обновится: ${formatMoney(plan.target.amount)} до ${formatDay(plan.target.dueDate)}.`);
+  }
+  if (plan.removed.count) {
+    parts.push(`${plan.keep ? 'Другие неоплаченные' : 'Неоплаченные'} платежи кружка удалятся: ${plan.removed.count} ${plural(plan.removed.count, PAYMENT_FORMS)} на сумму ${formatMoney(plan.removed.sum)}.`);
+  }
+  parts.push({
+    package: plan.keep ? 'Следующий пакет — кнопкой «+ Пакет».' : 'Новый пакет добавьте кнопкой «+ Пакет».',
+    month: 'Платежи абонемента — на этот и два следующих месяца, срок абонемента считается с даты оплаты.',
+    postpay: 'Дальше платёж за месяц будет появляться 1-го числа следующего месяца.',
+  }[patch.payType]);
+  parts.push('Оплаченные платежи и отметки посещений сохранятся.');
+  return confirmDialog({ title: 'Сменить тип оплаты?', text: parts.join(' '), okText: 'Сменить' });
 }
 
 /**
@@ -188,7 +189,7 @@ export function openClubForm(ctx, club = null, opts = {}) {
           schedule: v.schedule,
         };
         if (club && v.payType !== club.payType) {
-          if (!(await confirmPayTypeChange(ctx, club, v.payType))) return;
+          if (!(await confirmPayTypeChange(ctx, club, { ...data, payType: v.payType }, today))) return;
           const ok = await ctx.act((tx) => changeClubPayType(tx, club.id, { ...data, payType: v.payType }, today), 'Тип оплаты изменён');
           if (ok) layer.close();
           return;

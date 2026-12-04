@@ -476,7 +476,7 @@ test('подтверждение архивирования: «Будет уда
 });
 
 describe('решение 97: смена типа оплаты в форме кружка', () => {
-  test('абонемент → пакет: подтверждение с числом и суммой удаляемых платежей; «Отмена» ничего не меняет; «Сменить» — платёж за пакет, «пакет не оплачен»', async () => {
+  test('абонемент → пакет: подтверждение — какой платёж обновится и что удалится (решение 100); «Отмена» ничего не меняет; «Сменить» — тот же платёж за пакет, «пакет не оплачен»', async () => {
     await withApp({}, async (app) => {
       const { page } = app;
       await addChild(page);
@@ -496,7 +496,8 @@ describe('решение 97: смена типа оплаты в форме кр
       await form.getByRole('button', { name: 'Сохранить' }).click();
       const ask = page.getByRole('dialog', { name: 'Сменить тип оплаты?' });
       assert.equal(await text(ask.locator('.sheet__text')),
-        '«Абонемент на месяц» → «Пакет занятий». Удалятся неоплаченные платежи кружка: 3 платежа на сумму 12 000 ₽. Оплаченные останутся. Будет создан платёж за пакет со сроком сегодня. Остаток пакета считается по отметкам с сегодняшнего дня. Отметки посещений сохранятся.');
+        '«Абонемент на месяц» → «Пакет занятий». Неоплаченный платёж 4 000 ₽ до 5 ноября обновится: 3 200 ₽ до 26 ноября. Другие неоплаченные платежи кружка удалятся: 2 платежа на сумму 8 000 ₽. Следующий пакет — кнопкой «+ Пакет». Оплаченные платежи и отметки посещений сохранятся.');
+      const novId = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('payments').find((p) => p.clubMonth === '2026-11').id);
       await ask.getByRole('button', { name: 'Отмена' }).click();
       assert.equal(await page.getByRole('dialog', { name: 'Кружок' }).count(), 1, 'форма осталась открытой');
       assert.equal(await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('clubs')[0].payType), 'month');
@@ -507,6 +508,7 @@ describe('решение 97: смена типа оплаты в форме кр
       assert.equal(await page.getByRole('dialog').count(), 0);
       assert.equal(await balanceOf(page, 'Шахматы'), 'пакет не оплачен');
       assert.deepEqual((await clubPayments(page, 'Шахматы')).map((p) => [p.due, p.amount]), [['2026-11-26', 320000]]);
+      assert.deepEqual(await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('payments').map((p) => p.id)), [novId], 'тот же платёж, не новый');
 
       // И обратно: пакет → абонемент.
       form = await edit();
@@ -514,7 +516,7 @@ describe('решение 97: смена типа оплаты в форме кр
       await form.getByLabel('День оплаты').fill('5');
       await form.getByLabel('Цена, ₽').fill('4 000');
       await form.getByRole('button', { name: 'Сохранить' }).click();
-      assert.match(await text(ask.locator('.sheet__text')), /^«Пакет занятий» → «Абонемент на месяц»\. Удалятся неоплаченные платежи кружка: 1 платёж на сумму 3 200 ₽\./);
+      assert.match(await text(ask.locator('.sheet__text')), /^«Пакет занятий» → «Абонемент на месяц»\. Неоплаченный платёж 3 200 ₽ до 26 ноября обновится: 4 000 ₽ до 5 ноября\. Платежи абонемента/);
       await ask.getByRole('button', { name: 'Сменить' }).click();
       assert.equal(await balanceOf(page, 'Шахматы'), 'абонемент не оплачен');
       assert.deepEqual((await clubPayments(page, 'Шахматы')).map((p) => p.due), ['2026-11-05', '2026-12-05', '2027-01-05']);

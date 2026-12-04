@@ -258,7 +258,7 @@ describe('окно платежа', () => {
     });
   });
 
-  test('платёж кружка удалить нельзя; ручная смена суммы запоминается', async () => {
+  test('платёж кружка: ручная смена суммы запоминается; удаление с подтверждением, заново не создаётся (решение 101)', async () => {
     await withApp({}, async (app) => {
       const { page } = app;
       await seed(page);
@@ -271,9 +271,6 @@ describe('окно платежа', () => {
       });
       await openPayments(page);
       await page.locator('[data-role=payments-list] .row', { hasText: 'Шахматы' }).first().click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Удалить' }).click();
-      assert.equal(await text(page.locator('.toast')), 'Платёж создан кружком. Чтобы убрать его, отправьте кружок в архив.');
-
       await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
       const form = page.locator('dialog[open]');
       assert.equal(await form.getByLabel('Ребёнок').isDisabled(), true);
@@ -283,6 +280,22 @@ describe('окно платежа', () => {
       assert.equal(await text(page.locator('.toast')), 'Сохранено');
       const edited = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('payments').filter((p) => p.auto).map((p) => [p.clubMonth, p.amount, p.amountEdited]));
       assert.deepEqual(edited.find((x) => x[0] === '2026-11'), ['2026-11', 350000, true]);
+
+      // Удаление платежа кружка за декабрь.
+      const months = () => page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('payments').filter((p) => p.auto).map((p) => p.clubMonth).sort());
+      assert.deepEqual(await months(), ['2026-11', '2026-12', '2027-01']);
+      while (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
+      const dec = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('payments').find((p) => p.clubMonth === '2026-12').id);
+      await page.locator(`[data-payment="${dec}"]`).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Удалить' }).click();
+      const ask = page.getByRole('dialog', { name: 'Удалить платёж?' });
+      assert.equal(await text(ask.locator('.sheet__text')), 'Шахматы · 4 000 ₽. Кружок не создаст платёж за декабрь заново.');
+      await ask.getByRole('button', { name: 'Удалить' }).click();
+      assert.equal(await text(page.locator('.toast')), 'Платёж удалён');
+      assert.deepEqual(await months(), ['2026-11', '2027-01']);
+      await page.reload();
+      await page.locator('.tabbar').waitFor();
+      assert.deepEqual(await months(), ['2026-11', '2027-01'], 'после перезапуска декабрь не вернулся');
       await assertClean(app);
     });
   });
@@ -489,6 +502,7 @@ describe('«Как оплатить» (решение 81)', () => {
     for (const x of [...v1.institutions, ...v1.payments]) delete x.note;
     for (const x of v1.attendance) delete x.charged;
     for (const x of v1.children) delete x.color;
+    for (const x of v1.clubs) delete x.skippedMonths;
 
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
     try {
@@ -514,7 +528,7 @@ describe('«Как оплатить» (решение 81)', () => {
       // Платежи версии 1 на месте (кружок при запуске может досоздать свои платежи).
       assert.ok(v1.payments.every((p) => state.payments.includes(p.id)), 'платежи сохранились');
       delete state.payments;
-      assert.deepEqual(state, { version: 5, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
+      assert.deepEqual(state, { version: 6, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

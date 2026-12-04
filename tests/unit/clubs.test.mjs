@@ -184,7 +184,7 @@ test('обычная правка тип оплаты не меняет — то
   await assert.rejects(store.transact((tx) => updateClub(tx, club.id, { payType: 'package' })), /с подтверждением/);
 });
 
-test('удаление платежей: неоплаченный — да; оплаченный — сначала отменить оплату; автоплатёж — нет', async () => {
+test('удаление платежей: неоплаченный — да; оплаченный — сначала отменить оплату; платёж кружка — да, и не создаётся заново (решение 101)', async () => {
   const { store, child } = await setup();
   const manual = await store.transact((tx) => tx.create('payments', { title: 'Взнос', childId: child.id, category: 'school_fee', amount: 50000, dueDate: '2026-12-10' }));
   await store.transact((tx) => markPaid(tx, manual.id, '2026-11-29'));
@@ -194,9 +194,27 @@ test('удаление платежей: неоплаченный — да; оп
   assert.equal(store.all('payments').length, 0);
   assert.equal(store.snapshot().payments.length, 1, 'мягкое удаление');
 
-  await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29'));
-  const auto = store.all('payments')[0];
-  await assert.rejects(store.transact((tx) => deletePayment(tx, auto.id)), /создан кружком/);
+  const club = await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29'));
+  const dec = store.all('payments').find((p) => p.clubMonth === '2026-12');
+  await store.transact((tx) => deletePayment(tx, dec.id));
+  assert.deepEqual(store.get('clubs', club.id).skippedMonths, ['2026-12']);
+  await store.transact((tx) => ensureAllClubPayments(tx, '2026-12-01'));
+  assert.deepEqual(store.all('payments').map((p) => p.clubMonth).sort(), ['2026-11', '2027-01', '2027-02'], 'декабрь не вернулся, февраль появился');
+  // Оплаченный абонемент: отменить оплату, удалить — срок абонемента пересчитан.
+  const nov = store.all('payments').find((p) => p.clubMonth === '2026-11');
+  await store.transact((tx) => markPaid(tx, nov.id, '2026-11-03'));
+  assert.equal(balanceText(clubBalance(store.get('clubs', club.id), data(store), '2026-11-29')), 'абонемент до 2 декабря · осталось 3 дня');
+  await store.transact((tx) => cancelPaid(tx, nov.id));
+  await store.transact((tx) => deletePayment(tx, nov.id));
+  assert.equal(balanceText(clubBalance(store.get('clubs', club.id), data(store), '2026-11-29')), 'абонемент не оплачен');
+  assert.deepEqual(store.get('clubs', club.id).skippedMonths, ['2026-11', '2026-12']);
+  // Пакет: удалили платёж за пакет — «пакет не оплачен», заново не создаётся.
+  const art = await store.transact((tx) => createClub(tx, { ...chess(child.id), title: 'Рисование', payType: 'package', payDay: null, packageSize: 8 }, '2026-11-29'));
+  const pkg = store.all('payments').find((p) => p.clubId === art.id);
+  await store.transact((tx) => deletePayment(tx, pkg.id));
+  await store.transact((tx) => ensureAllClubPayments(tx, '2026-12-01'));
+  assert.equal(store.all('payments').filter((p) => p.clubId === art.id).length, 0);
+  assert.equal(balanceText(clubBalance(store.get('clubs', art.id), data(store), '2026-12-01')), 'пакет не оплачен');
 });
 
 test('архивирование кружка: удаляются неоплаченные будущие, просроченные и оплаченные остаются; подтверждение знает число и сумму', async () => {
@@ -302,11 +320,10 @@ test('решение 86: занятие прошло и не отмечено �
   assert.equal(needsMark(l('09:00'), '2026-11-27', '2026-11-26', '23:00'), false, 'будущий день');
 });
 
-test('решение 93: просроченный платёж кружка из архива удаляется; у работающего кружка — нет', async () => {
+test('решение 93: просроченный платёж кружка из архива удаляется', async () => {
   const { store, child } = await setup();
   const club = await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29'));
   const nov = store.all('payments').find((p) => p.clubMonth === '2026-11'); // срок 5 ноября — просрочен
-  await assert.rejects(store.transact((tx) => deletePayment(tx, nov.id)), /отправьте кружок в архив/);
   await store.transact((tx) => archiveClub(tx, club.id, '2026-11-29', NOW_ISO));
   assert.ok(store.get('payments', nov.id), 'просроченный остался после архива');
   await store.transact((tx) => deletePayment(tx, nov.id));
@@ -327,7 +344,7 @@ test('решение 94: оплачено в прошлом месяце — п�
   assert.equal(lastMonthSpending([], '2026-12-04').total, 0);
 });
 
-test('решение 97: абонемент → пакет — неоплаченные платежи абонемента удаляются, оплаченные остаются; пакет считается с даты смены', async () => {
+test('решения 97 и 100: абонемент → пакет — ближайший неоплаченный становится платежом за пакет, остальные удаляются, оплаченные остаются', async () => {
   const { store, child } = await setup();
   const { changeClubPayType, previewChangePayType } = await import('../../web/js/domain/actions.js');
   const club = await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29'));
@@ -335,17 +352,22 @@ test('решение 97: абонемент → пакет — неоплаче�
   assert.deepEqual(pays().map((p) => p.clubMonth), ['2026-11', '2026-12', '2027-01']);
   await store.transact((tx) => markPaid(tx, pays()[0].id, '2026-11-03'));
   await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-26', 'present', '2026-11-29'));
-  const preview = await store.transact((tx) => previewChangePayType(tx, club.id));
-  assert.deepEqual({ count: preview.count, sum: preview.sum }, { count: 2, sum: 800000 });
-
   const patch = { title: 'Шахматы', institutionId: null, price: 320000, payDay: null, packageSize: 8, startDate: '2026-11-03', schedule: TUE_THU, payType: 'package' };
+  const decId = pays()[1].id;
+  const preview = await store.transact((tx) => previewChangePayType(tx, club.id, patch, '2026-12-04'));
+  assert.equal(preview.keep.id, decId);
+  assert.deepEqual([preview.target.amount, preview.target.dueDate], [320000, '2026-12-04']);
+  assert.deepEqual({ count: preview.removed.count, sum: preview.removed.sum }, { count: 1, sum: 400000 });
+
   await store.transact((tx) => changeClubPayType(tx, club.id, patch, '2026-12-04'));
   const after = store.get('clubs', club.id);
   assert.deepEqual([after.payType, after.payDay, after.packageSize, after.payTypeSince], ['package', null, 8, '2026-12-04']);
   assert.deepEqual(pays().map((p) => [p.clubMonth, p.packageLessons, p.dueDate, p.paidDate]), [
     ['2026-11', null, '2026-11-05', '2026-11-03'], // оплаченный абонемент — в истории
-    [null, 8, '2026-12-04', null], // новый платёж за пакет
+    [null, 8, '2026-12-04', null], // декабрьский платёж стал платежом за пакет — та же запись
   ]);
+  assert.equal(pays()[1].id, decId, 'платёж обновлён, а не создан новый');
+  assert.equal(pays()[1].amount, 320000);
   const text = () => balanceText(clubBalance(store.get('clubs', club.id), data(store), '2026-12-04'));
   assert.equal(text(), 'пакет не оплачен', 'оплата абонемента пакетом не считается');
   await store.transact((tx) => markPaid(tx, pays()[1].id, '2026-12-04'));
@@ -446,4 +468,25 @@ test('решение 99: абонемент → по итогам месяца �
   await store.transact((tx) => changeClubPayType(tx, club.id, { ...base, payType: 'month', payDay: 5 }, '2027-01-10'));
   assert.equal(balanceText(clubBalance(store.get('clubs', club.id), data(store), '2027-01-10')), 'абонемент не оплачен');
   assert.deepEqual(clubPays(store, club.id).map((p) => p[0]), ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03']);
+});
+
+test('решение 100: смена типа обновляет привязанный платёж, а не создаёт второй', async () => {
+  const { store, child } = await setup();
+  const { changeClubPayType } = await import('../../web/js/domain/actions.js');
+  const base = { title: 'Хор', institutionId: null, price: 300000, startDate: '2026-11-02', schedule: [{ weekday: 1, time: '15:00' }] };
+  const make = async (paid) => {
+    const club = await store.transact((tx) => createClub(tx, { ...base, childId: child.id, payType: 'package', payDay: null, packageSize: 8 }, '2026-11-02'));
+    const pkg = store.all('payments').find((p) => p.clubId === club.id);
+    if (paid) await store.transact((tx) => markPaid(tx, pkg.id, '2026-11-02'));
+    await store.transact((tx) => changeClubPayType(tx, club.id, { ...base, payType: 'postpay', payDay: 9, packageSize: null }, '2026-12-05'));
+    return { club, pkg, pays: store.all('payments').filter((p) => p.clubId === club.id) };
+  };
+  // Пакет не оплачен → та же запись становится квитанцией за ноябрь.
+  const a = await make(false);
+  assert.deepEqual(a.pays.map((p) => [p.id, p.clubMonth, p.packageLessons, p.dueDate, p.amount]), [[a.pkg.id, '2026-11', null, '2026-12-09', 300000]]);
+  // Пакет оплачен → второго платежа за ноябрь нет; квитанция за декабрь — 1 января.
+  const b = await make(true);
+  assert.deepEqual(b.pays.map((p) => [p.id, p.paidDate]), [[b.pkg.id, '2026-11-02']]);
+  await store.transact((tx) => ensureAllClubPayments(tx, '2027-01-01'));
+  assert.deepEqual(store.all('payments').filter((p) => p.clubId === b.club.id).map((p) => p.clubMonth), [null, '2026-12']);
 });
