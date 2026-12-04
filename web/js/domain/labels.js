@@ -35,7 +35,7 @@ export const CHILD_COLOR_LABELS = {
   red: 'Красный', orange: 'Оранжевый', yellow: 'Жёлтый', green: 'Зелёный', lightblue: 'Голубой', blue: 'Синий', violet: 'Фиолетовый',
 };
 export const INSTITUTION_TYPE_LABELS = { school: 'Школа', kindergarten: 'Сад', club: 'Кружок', other: 'Другое' };
-export const PAY_TYPE_LABELS = { month: 'Абонемент на месяц', package: 'Пакет занятий' };
+export const PAY_TYPE_LABELS = { month: 'Абонемент на месяц', package: 'Пакет занятий', postpay: 'По итогам месяца' };
 
 export const WEEKDAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 export const WEEKDAY_FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
@@ -60,6 +60,11 @@ export function formatDay(date) {
 /** «2026-11-09» → «9 ноября 2026». */
 export function formatDayYear(date) {
   return `${formatDay(date)} ${date.slice(0, 4)}`;
+}
+
+/** «2026-11» → «ноябрь» — для «за ноябрь». */
+export function monthName(month) {
+  return MONTHS_NOMINATIVE[Number(month.slice(5)) - 1].toLowerCase();
 }
 
 /** «2026-11» → «Ноябрь 2026». */

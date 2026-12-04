@@ -374,3 +374,76 @@ test('решение 97: пакет → абонемент — платежи н
   assert.equal(balanceText(clubBalance(store.get('clubs', club.id), data(store), '2026-12-04')), 'абонемент не оплачен');
   await assert.rejects(store.transact((tx) => changeClubPayType(tx, club.id, patch, '2026-12-04')), /не изменился/);
 });
+
+// ---------- решение 99: оплата по итогам месяца ----------
+
+const school = (childId, extra = {}) => ({
+  childId, title: 'Робототехника', payType: 'postpay', price: parseMoney('3 000'), payDay: 9, startDate: '2026-11-02', schedule: [{ weekday: 1, time: '15:00' }], ...extra,
+});
+const clubPays = (store, clubId) => store.all('payments').filter((p) => p.clubId === clubId)
+  .sort((a, b) => String(a.clubMonth).localeCompare(String(b.clubMonth))).map((p) => [p.clubMonth, p.dueDate, p.amount, p.paidDate]);
+
+test('решение 99: платёж за месяц появляется 1-го числа следующего, срок — день оплаты следующего месяца', async () => {
+  const { store, child } = await setup();
+  // Кружок с 2 ноября, добавлен 4 декабря: квитанция за ноябрь — до 9 декабря; декабря ещё нет.
+  const club = await store.transact((tx) => createClub(tx, school(child.id), '2026-12-04'));
+  assert.equal(club.payTypeSince, '2026-12-04');
+  assert.deepEqual(clubPays(store, club.id), [['2026-11', '2026-12-09', 300000, null]]);
+  await store.transact((tx) => ensureAllClubPayments(tx, '2026-12-31'));
+  assert.equal(clubPays(store, club.id).length, 1, 'до конца декабря платежа за декабрь нет');
+  await store.transact((tx) => ensureAllClubPayments(tx, '2027-01-01'));
+  assert.deepEqual(clubPays(store, club.id).at(-1), ['2026-12', '2027-01-09', 300000, null]);
+  // Приложение не открывали два месяца — появляются оба пропущенных месяца, без дублей.
+  await store.transact((tx) => ensureAllClubPayments(tx, '2027-03-02'));
+  await store.transact((tx) => ensureAllClubPayments(tx, '2027-03-02'));
+  assert.deepEqual(clubPays(store, club.id).map((p) => p[0]), ['2026-11', '2026-12', '2027-01', '2027-02']);
+  // Смена дня оплаты пересчитывает срок неоплаченных — в следующем месяце.
+  await store.transact((tx) => updateClub(tx, club.id, { payDay: 5 }));
+  assert.deepEqual(clubPays(store, club.id).map((p) => p[1]), ['2026-12-05', '2027-01-05', '2027-02-05', '2027-03-05']);
+});
+
+test('решение 99: кружок начался в этом месяце — платежей пока нет; старые месяцы до добавления не создаются', async () => {
+  const { store, child } = await setup();
+  const fresh = await store.transact((tx) => createClub(tx, school(child.id, { startDate: '2026-12-01' }), '2026-12-04'));
+  assert.deepEqual(clubPays(store, fresh.id), []);
+  const old = await store.transact((tx) => createClub(tx, school(child.id, { title: 'Хор', startDate: '2026-09-01' }), '2026-12-04'));
+  assert.deepEqual(clubPays(store, old.id).map((p) => p[0]), ['2026-11'], 'сентябрь и октябрь, скорее всего, уже оплачены');
+});
+
+test('решение 99: подпись — сколько раз был в этом месяце и за какой месяц оплатить', async () => {
+  const { store, child } = await setup();
+  const club = await store.transact((tx) => createClub(tx, school(child.id), '2026-12-04'));
+  const text = (day) => balanceText(clubBalance(store.get('clubs', club.id), data(store), day));
+  assert.equal(text('2026-12-04'), 'в декабре: 0 занятий · за ноябрь — до 9 декабря');
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-30', 'present', '2026-12-04'));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-07', 'present', '2026-12-07'));
+  assert.equal(text('2026-12-07'), 'в декабре: 1 занятие · за ноябрь — до 9 декабря', 'ноябрьская отметка в декабрь не входит');
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-14', 'absent', '2026-12-14'));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-21', 'present', '2026-12-21'));
+  const [nov] = store.all('payments');
+  await store.transact((tx) => editPayment(tx, nov.id, { amount: parseMoney('2 250') }));
+  await store.transact((tx) => markPaid(tx, nov.id, '2026-12-08'));
+  assert.equal(text('2026-12-21'), 'в декабре: 2 занятия', '«Не был» не считается; оплачено — без второй части');
+  assert.equal(clubBalance(store.get('clubs', club.id), data(store), '2026-12-21').paid, true);
+  assert.equal(store.get('payments', nov.id).amountEdited, true, 'поправленная сумма не откатится при смене цены');
+});
+
+test('решение 99: абонемент → по итогам месяца и обратно — без дублей и без ложного «абонемент до»', async () => {
+  const { store, child } = await setup();
+  const { changeClubPayType } = await import('../../web/js/domain/actions.js');
+  const club = await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29'));
+  const nov = store.all('payments').find((p) => p.clubMonth === '2026-11');
+  await store.transact((tx) => markPaid(tx, nov.id, '2026-11-05'));
+  const base = { title: 'Шахматы', institutionId: null, price: 400000, packageSize: null, startDate: '2026-11-03', schedule: TUE_THU };
+  await store.transact((tx) => changeClubPayType(tx, club.id, { ...base, payType: 'postpay', payDay: 9 }, '2026-12-04'));
+  // Ноябрь оплачен заранее — квитанции за ноябрь нет; неоплаченные декабрь–февраль удалены.
+  assert.deepEqual(clubPays(store, club.id), [['2026-11', '2026-11-05', 400000, '2026-11-05']]);
+  await store.transact((tx) => ensureAllClubPayments(tx, '2027-01-01'));
+  assert.deepEqual(clubPays(store, club.id).at(-1), ['2026-12', '2027-01-09', 400000, null]);
+  const dec = store.all('payments').find((p) => p.clubMonth === '2026-12');
+  await store.transact((tx) => markPaid(tx, dec.id, '2027-01-08'));
+  // Обратно на абонемент: оплата по итогам декабря не продлевает абонемент.
+  await store.transact((tx) => changeClubPayType(tx, club.id, { ...base, payType: 'month', payDay: 5 }, '2027-01-10'));
+  assert.equal(balanceText(clubBalance(store.get('clubs', club.id), data(store), '2027-01-10')), 'абонемент не оплачен');
+  assert.deepEqual(clubPays(store, club.id).map((p) => p[0]), ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03']);
+});

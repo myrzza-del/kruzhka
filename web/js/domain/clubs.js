@@ -1,8 +1,8 @@
 // Кружки: занятия по графику, баланс, расписание дня (раздел 8).
 
 import { addDays, addMonths, dateInMonth, daysInMonth, diffDays, monthOf, weekday } from '../core/dates.js';
-import { DAY_FORMS, plural } from '../core/plural.js';
-import { formatDay } from './labels.js';
+import { DAY_FORMS, LESSON_FORMS, plural } from '../core/plural.js';
+import { formatDay, inMonth, monthName } from './labels.js';
 
 export const isActive = (rec) => rec.archivedAt === null;
 
@@ -38,7 +38,9 @@ function sameDayNextMonth(date) {
  */
 export function abonementPeriods(club, payments) {
   const paid = payments
-    .filter((p) => p.clubId === club.id && p.paidDate !== null && p.clubMonth !== null) // только платежи абонемента
+    // Только платежи абонемента: после смены типа (решения 97, 99) — за месяцы с месяца смены
+    // (платежи «по итогам месяца» — за прошедшие месяцы, они не продлевают абонемент).
+    .filter((p) => p.clubId === club.id && p.paidDate !== null && p.clubMonth !== null && p.clubMonth >= monthOf(club.payTypeSince ?? '0000-00'))
     .sort((a, b) => a.paidDate.localeCompare(b.paidDate) || String(a.clubMonth).localeCompare(String(b.clubMonth)));
   const periods = [];
   let prevEnd = null;
@@ -65,6 +67,14 @@ export function clubBalance(club, { attendance, payments }, today) {
     const daysLeft = diffDays(today, last.end);
     return { type: 'month', paid: true, until: last.end, daysLeft, expired: daysLeft < 0, paymentId: last.paymentId, period: last };
   }
+  if (club.payType === 'postpay') {
+    // По итогам месяца (решение 99): сколько раз был в этом месяце и за какой месяц не оплачено.
+    const month = monthOf(today);
+    const present = attendance.filter((a) => a.clubId === club.id && a.status === 'present' && monthOf(a.date) === month && a.date >= club.startDate).length;
+    const unpaid = payments.filter((p) => p.clubId === club.id && p.clubMonth !== null && p.paidDate === null && p.deletedAt == null)
+      .sort((a, b) => a.clubMonth.localeCompare(b.clubMonth));
+    return { type: 'postpay', paid: unpaid.length === 0, month, present, unpaidMonth: unpaid[0]?.clubMonth ?? null, unpaidDue: unpaid[0]?.dueDate ?? null };
+  }
   // После смены типа (решение 97) считаются только пакеты и отметки с даты смены.
   const since = club.payTypeSince ?? '';
   const marks = attendance.filter((a) => a.clubId === club.id && a.date >= since);
@@ -74,13 +84,20 @@ export function clubBalance(club, { attendance, payments }, today) {
   return { type: 'package', paid: paidPackages.length > 0, total, used, left: total - used };
 }
 
-/** «осталось 6 из 8», «пакет не оплачен», «абонемент до 2 января · осталось 30 дней». */
+/**
+ * «осталось 6 из 8», «пакет не оплачен», «абонемент до 2 января · осталось 30 дней»,
+ * «в декабре: 3 занятия · за ноябрь — до 9 декабря» (посещено «Был»).
+ */
 export function balanceText(b) {
   if (b.type === 'month') {
     if (!b.paid) return 'абонемент не оплачен';
     if (b.expired) return `абонемент закончился ${formatDay(b.until)}`;
     if (b.daysLeft === 0) return `абонемент до ${formatDay(b.until)} · последний день`;
     return `абонемент до ${formatDay(b.until)} · осталось ${b.daysLeft} ${plural(b.daysLeft, DAY_FORMS)}`;
+  }
+  if (b.type === 'postpay') {
+    const visits = `${inMonth(b.month)}: ${b.present} ${plural(b.present, LESSON_FORMS)}`;
+    return b.paid ? visits : `${visits} · за ${monthName(b.unpaidMonth)} — до ${formatDay(b.unpaidDue)}`;
   }
   if (!b.paid) return 'пакет не оплачен';
   return `осталось ${b.left} из ${b.total}`;

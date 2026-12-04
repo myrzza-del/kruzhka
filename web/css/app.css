@@ -348,7 +348,7 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .week__day.is-on.has-lesson::after { background: var(--primary-text); }
 
 .row__note { margin: 0; width: 100%; color: var(--muted); font-size: 0.9375rem; }
-.row__balance { margin: 0; font-weight: 700; display: block; text-align: right; max-width: 56%; overflow-wrap: anywhere; }
+.row__balance { margin: 0; font-weight: 700; display: block; text-align: right; max-width: 50%; overflow-wrap: break-word; }
 /* Срок абонемента — в две строки: «до 19 декабря» и «осталось 15 дней» (разделитель « · » виден только в одной строке). */
 .row__balance .balance__sep { font-size: 0; }
 .row__balance .balance__part { display: block; }

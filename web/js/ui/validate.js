@@ -1,6 +1,7 @@
 // Общие проверки полей форм.
 
 import { isDateString } from '../core/dates.js';
+import { formatMoney, MAX_AMOUNT, parseMoney } from '../core/money.js';
 import { safeHttpUrl } from '../core/url.js';
 import { MAX_URL_LENGTH } from '../data/schema.js';
 
@@ -35,4 +36,18 @@ export function cleanNote(value) {
 
 export function noteError(value, max = 100) {
   return [...cleanNote(value)].length > max ? `Не длиннее ${max} символов` : null;
+}
+
+/** Сумма платежа: число больше нуля, не больше MAX_AMOUNT. @returns {string | null} текст ошибки */
+export function amountError(value) {
+  if (value.trim() === '') return 'Введите сумму, например 1 500 или 100,50';
+  const kop = parseMoney(value);
+  if (kop === null) return `Сумма числом, например 1 500 или 100,50; не больше ${formatMoney(MAX_AMOUNT)}`;
+  if (kop <= 0) return 'Сумма должна быть больше нуля';
+  return null;
+}
+
+/** Сумма для поля ввода: «4 000», «100,50» — без знака рубля, с обычными пробелами. */
+export function amountInputValue(kop) {
+  return formatMoney(kop).replace(/\s₽$/, '').replace(/\s/g, ' ');
 }

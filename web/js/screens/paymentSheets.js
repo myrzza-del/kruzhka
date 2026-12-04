@@ -1,14 +1,15 @@
 // Окна действий с платежом, общие для Главной и Оплат.
 
 import { formatMoney } from '../core/money.js';
-import { markPaid } from '../domain/actions.js';
+import { parseMoney } from '../core/money.js';
+import { editPayment, markPaid } from '../domain/actions.js';
 import { formatDay } from '../domain/labels.js';
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { checkboxField, makeForm, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
 import { openReminderSettings } from './reminderSettings.js';
-import { dateError } from '../ui/validate.js';
+import { amountError, amountInputValue, dateError } from '../ui/validate.js';
 
 export function validatePaidDate(value, today) {
   const err = dateError(value, 'Укажите дату');
@@ -32,10 +33,16 @@ export function howToPayBlock(ctx, p) {
     h('p', { class: 'how-to-pay__text', text: note }));
 }
 
-/** «Отметить оплаченным» с датой, по умолчанию сегодня. */
+/**
+ * «Отметить оплаченным» с датой (по умолчанию сегодня) и суммой: сумму можно поправить
+ * по квитанции, например у кружка «по итогам месяца» (решение 99).
+ */
 export function openMarkPaid(ctx, payment, onDone) {
   const today = ctx.today();
-  const fields = { paidDate: textField({ label: 'Дата оплаты', name: 'paidDate', type: 'date', value: today }) };
+  const fields = {
+    paidDate: textField({ label: 'Дата оплаты', name: 'paidDate', type: 'date', value: today }),
+    amount: textField({ label: 'Сумма, ₽', name: 'amount', inputmode: 'decimal', value: amountInputValue(payment.amount), hint: 'Можно поправить по квитанции' }),
+  };
   fields.paidDate.input.max = today;
   return openSheet({
     title: 'Отметить оплаченным',
@@ -45,9 +52,17 @@ export function openMarkPaid(ctx, payment, onDone) {
       makeForm({
         fields,
         submitText: 'Отметить оплаченным',
-        validate: (v) => validatePaidDate(v.paidDate, today),
+        validate: (v) => {
+          const errors = validatePaidDate(v.paidDate, today);
+          const amount = amountError(v.amount);
+          return amount ? { amount, ...errors } : errors;
+        },
         onSubmit: async (v) => {
-          if (await ctx.act((tx) => markPaid(tx, payment.id, v.paidDate), 'Платёж отмечен оплаченным')) {
+          const amount = parseMoney(v.amount);
+          if (await ctx.act((tx) => {
+            if (amount !== payment.amount) editPayment(tx, payment.id, { amount });
+            return markPaid(tx, payment.id, v.paidDate);
+          }, 'Платёж отмечен оплаченным')) {
             layer.close();
             onDone?.();
           }

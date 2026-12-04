@@ -1,5 +1,6 @@
 // Форма кружка (раздел 8): ребёнок, название, учреждение, тип оплаты (меняется при правке
-// с подтверждением, решение 97), цена, день оплаты 1–28 (абонемент), занятий в пакете 1–99 (пакет),
+// с подтверждением, решение 97), цена, день оплаты 1–28 (абонемент и «по итогам месяца», решение 99),
+// занятий в пакете 1–99 (пакет),
 // дата начала, график с временем для каждого выбранного дня.
 
 import { isTimeString } from '../core/dates.js';
@@ -16,6 +17,10 @@ import { dateError } from '../ui/validate.js';
 import { openChildForm } from './childForm.js';
 
 const len = (s) => [...s.trim()].length;
+const PAY_DAY_HINTS = {
+  month: 'Число месяца от 1 до 28',
+  postpay: 'До какого числа следующего месяца платить по квитанции, от 1 до 28',
+};
 const intIn = (s, min, max) => /^\d{1,2}$/.test(s.trim()) && Number(s) >= min && Number(s) <= max;
 
 export function validateClub(v) {
@@ -29,7 +34,7 @@ export function validateClub(v) {
     if (kop === null) errors.price = `Цена числом, например 4 000 или 350,50; не больше ${formatMoney(MAX_AMOUNT)}`;
     else if (kop <= 0) errors.price = 'Цена должна быть больше нуля';
   }
-  if (v.payType === 'month' && !intIn(v.payDay, 1, 28)) errors.payDay = 'День оплаты от 1 до 28';
+  if (v.payType !== 'package' && !intIn(v.payDay, 1, 28)) errors.payDay = 'День оплаты от 1 до 28';
   if (v.payType === 'package' && !intIn(v.packageSize, 1, 99)) errors.packageSize = 'Занятий в пакете от 1 до 99';
   const start = dateError(v.startDate, 'Укажите дату начала');
   if (start) errors.startDate = start;
@@ -89,9 +94,11 @@ async function confirmPayTypeChange(ctx, club, payType) {
   const removed = preview.count
     ? `Удалятся неоплаченные платежи кружка: ${preview.count} ${plural(preview.count, PAYMENT_FORMS)} на сумму ${formatMoney(preview.sum)}.`
     : 'Неоплаченных платежей кружка нет.';
-  const created = payType === 'package'
-    ? 'Будет создан платёж за пакет со сроком сегодня. Остаток пакета считается по отметкам с сегодняшнего дня.'
-    : 'Будут созданы платежи абонемента на этот и два следующих месяца. Срок абонемента считается с даты оплаты.';
+  const created = {
+    package: 'Будет создан платёж за пакет со сроком сегодня. Остаток пакета считается по отметкам с сегодняшнего дня.',
+    month: 'Будут созданы платежи абонемента на этот и два следующих месяца. Срок абонемента считается с даты оплаты.',
+    postpay: 'Платёж за месяц будет появляться 1-го числа следующего месяца, срок — день оплаты.',
+  }[payType];
   return confirmDialog({
     title: 'Сменить тип оплаты?',
     text: `«${PAY_TYPE_LABELS[club.payType]}» → «${PAY_TYPE_LABELS[payType]}». ${removed} Оплаченные останутся. ${created} Отметки посещений сохранятся.`,
@@ -130,7 +137,7 @@ export function openClubForm(ctx, club = null, opts = {}) {
       value: club ? formatMoney(club.price).replace(/ ₽$/, '').replace(/ /g, ' ') : '',
       hint: 'За месяц или за пакет',
     }),
-    payDay: textField({ label: 'День оплаты', name: 'payDay', inputmode: 'numeric', value: club?.payDay ? String(club.payDay) : '', hint: 'Число месяца от 1 до 28' }),
+    payDay: textField({ label: 'День оплаты', name: 'payDay', inputmode: 'numeric', value: club?.payDay ? String(club.payDay) : '', hint: PAY_DAY_HINTS.month }),
     packageSize: textField({ label: 'Занятий в пакете', name: 'packageSize', inputmode: 'numeric', value: club?.packageSize ? String(club.packageSize) : '', hint: 'От 1 до 99' }),
     startDate: textField({ label: 'Дата начала', name: 'startDate', type: 'date', value: club?.startDate ?? today }),
     schedule: scheduleField(club?.schedule),
@@ -147,7 +154,8 @@ export function openClubForm(ctx, club = null, opts = {}) {
   if (club) fields.childId.input.disabled = true;
   const syncType = () => {
     const type = fields.payType.value();
-    fields.payDay.el.hidden = type !== 'month';
+    fields.payDay.el.hidden = type === 'package';
+    fields.payDay.el.querySelector('.field__hint').textContent = PAY_DAY_HINTS[type] ?? '';
     fields.packageSize.el.hidden = type !== 'package';
     // Срок абонемента — только пока тип не меняется.
     if (fields.abonementUntil) fields.abonementUntil.el.hidden = type !== club.payType;
@@ -174,7 +182,7 @@ export function openClubForm(ctx, club = null, opts = {}) {
           title: v.title.trim(),
           institutionId: v.institutionId || null,
           price: parseMoney(v.price),
-          payDay: v.payType === 'month' ? Number(v.payDay) : null,
+          payDay: v.payType !== 'package' ? Number(v.payDay) : null,
           packageSize: v.payType === 'package' ? Number(v.packageSize) : null,
           startDate: v.startDate,
           schedule: v.schedule,

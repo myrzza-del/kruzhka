@@ -90,13 +90,18 @@ test('поля проверяются: длина, сумма, даты, ссы�
   assert.equal(CATEGORIES.length, 6);
 });
 
-test('кружок: абонемент и пакет', () => {
+test('кружок: абонемент, пакет и по итогам месяца', () => {
   const c = child();
   assert.deepEqual(validateRecord('clubs', club(c.id)), []);
   assert.ok(validateRecord('clubs', club(c.id, { payDay: 29 })).length, 'день оплаты 1–28');
   assert.ok(validateRecord('clubs', club(c.id, { payDay: null })).length, 'абонементу нужен день оплаты');
   assert.deepEqual(validateRecord('clubs', club(c.id, { payType: 'package', payDay: null, packageSize: 8 })), []);
   assert.ok(validateRecord('clubs', club(c.id, { payType: 'package', payDay: null, packageSize: 100 })).length);
+  // Решение 99: «по итогам месяца» — как абонемент, с днём оплаты и без пакета.
+  assert.deepEqual(validateRecord('clubs', club(c.id, { payType: 'postpay', payDay: 9, payTypeSince: '2026-12-04' })), []);
+  assert.ok(validateRecord('clubs', club(c.id, { payType: 'postpay', payDay: null })).length);
+  assert.ok(validateRecord('clubs', club(c.id, { payType: 'postpay', packageSize: 8 })).length);
+  assert.ok(validateRecord('clubs', club(c.id, { payType: 'yearly' })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [{ weekday: 2, time: '17:00' }, { weekday: 2, time: '18:00' }] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [{ weekday: 8, time: '17:00' }] })).length);

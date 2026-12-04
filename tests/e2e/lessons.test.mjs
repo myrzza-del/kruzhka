@@ -59,6 +59,7 @@ async function createClubViaForm(page, { title, type = 'month', price, payDay, p
   const form = page.locator('dialog[open]');
   await form.getByLabel('Название').fill(title);
   if (type === 'package') await form.getByText('Пакет занятий', { exact: true }).click();
+  if (type === 'postpay') await form.getByText('По итогам месяца', { exact: true }).click();
   await form.getByLabel('Цена, ₽').fill(price);
   if (payDay) await form.getByLabel('День оплаты').fill(String(payDay));
   if (packageSize) await form.getByLabel('Занятий в пакете').fill(String(packageSize));
@@ -345,6 +346,57 @@ describe('кружки', () => {
   });
 });
 
+test('решение 99: «По итогам месяца» через экран — платёж за прошлый месяц, «Не был» без вопросов, сумма по квитанции при оплате', async () => {
+  await withApp({ time: '2026-12-04T07:00:00Z' }, async (app) => {
+    const { page } = app;
+    await addChild(page);
+    await openLessons(page);
+    await page.getByRole('button', { name: '+ Кружок' }).click();
+    const form = page.locator('dialog[open]');
+    assert.equal(await text(form.locator('.field', { has: page.getByLabel('День оплаты') }).locator('.field__hint')), 'Число месяца от 1 до 28');
+    await form.getByText('По итогам месяца', { exact: true }).click();
+    assert.equal(await form.getByLabel('День оплаты').isVisible(), true);
+    assert.equal(await form.getByLabel('Занятий в пакете').isVisible(), false);
+    assert.equal(await text(form.locator('.field', { has: page.getByLabel('День оплаты') }).locator('.field__hint')),
+      'До какого числа следующего месяца платить по квитанции, от 1 до 28');
+    await page.keyboard.press('Escape');
+    await createClubViaForm(page, { title: 'Робототехника', type: 'postpay', price: '3 000', payDay: 9, start: '2026-11-02', days: [[1, '15:00']] });
+    assert.equal(await balanceOf(page, 'Робототехника'), 'в декабре: 0 занятий · за ноябрь — до 9 декабря');
+    assert.deepEqual(await clubPayments(page, 'Робототехника'), [{ month: '2026-11', due: '2026-12-09', amount: 300000, paid: null, edited: false }]);
+    await page.locator('[data-role=clubs] .row', { hasText: 'Робототехника' }).click();
+    assert.equal(await page.locator('dialog[open]').getByText('По итогам месяца', { exact: true }).count(), 1);
+    await page.keyboard.press('Escape');
+
+    // «Не был» — без вопросов и без подписи; «Был» в декабре считается.
+    await goToDay(page, '2026-11-30');
+    await mark(page, 'Робототехника', 'Не был').click();
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.equal(await mark(page, 'Робототехника', 'Не был').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('[data-role=absence-note]').count(), 0);
+    await mark(page, 'Робототехника', 'Был').click();
+    assert.equal(await balanceOf(page, 'Робототехника'), 'в декабре: 0 занятий · за ноябрь — до 9 декабря', 'ноябрь не в счёт декабря');
+
+    // Оплата на Главной: сумму можно поправить по квитанции.
+    await page.getByRole('button', { name: 'Главная', exact: true }).click();
+    assert.equal(await text(page.locator('.pay-card__title')), 'Робототехника');
+    assert.match(plain((await page.locator('.pay-card__due').textContent()).replace(/\s/g, ' ')), /^до 9 декабря/);
+    await page.locator('.pay-card').getByRole('button', { name: 'Оплатить' }).click();
+    const sheet = page.locator('dialog[open]');
+    assert.equal(await sheet.getByLabel('Сумма, ₽').inputValue(), '3 000');
+    await sheet.getByLabel('Сумма, ₽').fill('0');
+    await sheet.getByRole('button', { name: 'Отметить оплаченным' }).click();
+    assert.equal(await text(sheet.locator('.field__error:not([hidden])')), 'Сумма должна быть больше нуля');
+    await sheet.getByLabel('Сумма, ₽').fill('2 250');
+    await sheet.getByRole('button', { name: 'Отметить оплаченным' }).click();
+    assert.equal(await text(page.locator('.toast')), 'Платёж отмечен оплаченным');
+    assert.deepEqual(await clubPayments(page, 'Робототехника'), [{ month: '2026-11', due: '2026-12-09', amount: 225000, paid: '2026-12-04', edited: true }]);
+    await openLessons(page);
+    assert.equal(await balanceOf(page, 'Робототехника'), 'в декабре: 0 занятий');
+    await assertClean(app);
+  });
+});
+
 for (const width of WIDTHS) {
   test(`ширина ${width} px: неделя, кружки, окно, форма, подтверждение — элементы ≥ 44 px, без горизонтальной прокрутки`, async () => {
     await withApp({ width, height: 800 }, async (app) => {
@@ -353,6 +405,7 @@ for (const width of WIDTHS) {
       await openLessons(page);
       await createClubViaForm(page, { title: 'Шахматы и шашки для начинающих', price: '4 000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
       await createClubViaForm(page, { title: 'Рисование', type: 'package', price: '3 200', packageSize: 8, start: '2026-11-02', days: [[1, '16:00'], [4, '18:30']] });
+      await createClubViaForm(page, { title: 'Робототехника в школе', type: 'postpay', price: '3 000', payDay: 9, start: '2026-10-05', days: [[1, '15:00']] });
       const check = async (where) => {
         assert.deepEqual(await smallTapTargets(page), [], where);
         assert.equal(await hasHorizontalScroll(page), false, where);
@@ -362,6 +415,10 @@ for (const width of WIDTHS) {
       await check('окно кружка');
       await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
       await check('форма');
+      await page.keyboard.press('Escape');
+      await page.locator('[data-role=clubs] .row', { hasText: 'Робототехника' }).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
+      await check('форма «по итогам месяца»');
       await page.keyboard.press('Escape');
       await page.locator('[data-role=clubs] .row').first().click();
       await page.locator('dialog[open]').getByRole('button', { name: 'В архив' }).click();

@@ -1,7 +1,7 @@
 // Форма платежа (раздел 7): название до 60, ребёнок, категория, сумма > 0, срок,
 // «Уже оплачено» с датой, учреждение, ссылка на кабинет (только http/https), «Напоминать».
 
-import { formatMoney, MAX_AMOUNT, parseMoney } from '../core/money.js';
+import { parseMoney } from '../core/money.js';
 import { safeHttpUrl } from '../core/url.js';
 import { editPayment } from '../domain/actions.js';
 import { isActive } from '../domain/clubs.js';
@@ -10,7 +10,7 @@ import { h } from '../ui/dom.js';
 import { checkboxField, makeForm, selectField, textAreaField, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
-import { cleanNote, dateError, noteError, urlError } from '../ui/validate.js';
+import { amountError, amountInputValue, cleanNote, dateError, noteError, urlError } from '../ui/validate.js';
 import { openChildForm } from './childForm.js';
 
 const len = (s) => [...s.trim()].length;
@@ -21,12 +21,8 @@ export function validatePayment(v, today) {
   if (len(v.title) === 0) errors.title = 'Введите название';
   else if (len(v.title) > 60) errors.title = 'Не длиннее 60 символов';
   if (!v.childId) errors.childId = 'Выберите ребёнка';
-  if (v.amount.trim() === '') errors.amount = 'Введите сумму, например 1 500 или 100,50';
-  else {
-    const kop = parseMoney(v.amount);
-    if (kop === null) errors.amount = `Сумма числом, например 1 500 или 100,50; не больше ${formatMoney(MAX_AMOUNT)}`;
-    else if (kop <= 0) errors.amount = 'Сумма должна быть больше нуля';
-  }
+  const amount = amountError(v.amount);
+  if (amount) errors.amount = amount;
   const due = dateError(v.dueDate, 'Укажите срок');
   if (due) errors.dueDate = due;
   if (v.paid) {
@@ -67,7 +63,7 @@ export function openPaymentForm(ctx, payment = null, onSaved) {
     }),
     amount: textField({
       label: 'Сумма, ₽', name: 'amount', inputmode: 'decimal',
-      value: payment ? formatMoney(payment.amount).replace(/ ₽$/, '').replace(/ /g, ' ') : '',
+      value: payment ? amountInputValue(payment.amount) : '',
     }),
     dueDate: textField({ label: 'Срок оплаты', name: 'dueDate', type: 'date', value: payment?.dueDate ?? '' }),
     paid: checkboxField({ label: 'Уже оплачено', name: 'paid', checked: payment ? payment.paidDate !== null : false }),

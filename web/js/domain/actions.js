@@ -99,17 +99,30 @@ function clubPaymentFields(club, extra) {
  */
 export function ensureClubPayments(tx, clubId, today) {
   const club = findOrFail(tx, 'clubs', clubId);
-  if (club.archivedAt !== null || club.payType !== 'month') return 0;
+  if (club.archivedAt !== null || club.payType === 'package') return 0;
   const existing = new Set(tx.all('payments').filter((p) => p.clubId === club.id && p.clubMonth !== null).map((p) => p.clubMonth));
   const startMonth = monthOf(club.startDate);
   let created = 0;
-  for (let i = 0; i < 3; i++) {
-    const month = addMonths(monthOf(today), i);
+  for (const month of clubPaymentMonths(club, today)) {
     if (month < startMonth || existing.has(month)) continue;
     tx.create('payments', clubPaymentFields(club, { clubMonth: month, dueDate: monthDueDate(club, month) }));
     created += 1;
   }
   return created;
+}
+
+/**
+ * За какие месяцы нужны платежи. Абонемент: этот и два следующих.
+ * По итогам месяца (решение 99): прошедшие месяцы, платёж появляется 1-го числа следующего;
+ * не раньше месяца перед добавлением кружка или сменой типа — старые квитанции, скорее всего, уже оплачены.
+ */
+function clubPaymentMonths(club, today) {
+  const current = monthOf(today);
+  if (club.payType === 'month') return [0, 1, 2].map((i) => addMonths(current, i));
+  const since = club.payTypeSince ?? today; // у кружка «по итогам месяца» дата всегда есть: createClub и changeClubPayType её ставят
+  const months = [];
+  for (let m = addMonths(monthOf(since), -1); m < current; m = addMonths(m, 1)) months.push(m);
+  return months;
 }
 
 /** Автоплатежи всех активных абонементов (при запуске и смене дня). */
@@ -121,12 +134,13 @@ export function ensureAllClubPayments(tx, today) {
 
 /**
  * Новый кружок. Абонемент сразу получает платежи на три месяца; пакет — один платёж
- * со сроком в дату начала (решение 16 в QUESTIONS.md).
+ * со сроком в дату начала (решение 16 в QUESTIONS.md); «по итогам месяца» — платёж за прошлый
+ * месяц, если кружок начался раньше этого месяца (решение 99).
  */
 export function createClub(tx, fields, today) {
-  const club = tx.create('clubs', fields);
-  if (club.payType === 'month') ensureClubPayments(tx, club.id, today);
-  else tx.create('payments', clubPaymentFields(club, { dueDate: club.startDate, packageLessons: club.packageSize }));
+  const club = tx.create('clubs', fields.payType === 'postpay' ? { ...fields, payTypeSince: today } : fields);
+  if (club.payType === 'package') tx.create('payments', clubPaymentFields(club, { dueDate: club.startDate, packageLessons: club.packageSize }));
+  else ensureClubPayments(tx, club.id, today);
   return club;
 }
 
@@ -138,8 +152,12 @@ export function addPackage(tx, clubId, today) {
   return tx.create('payments', clubPaymentFields(club, { dueDate: today, packageLessons: club.packageSize }));
 }
 
-/** Срок автоплатежа абонемента за месяц: день оплаты, но не раньше даты начала. */
+/**
+ * Срок автоплатежа за месяц. Абонемент: день оплаты этого месяца, но не раньше даты начала.
+ * По итогам месяца (решение 99): день оплаты следующего месяца.
+ */
 export function monthDueDate(club, month) {
+  if (club.payType === 'postpay') return dateInMonth(addMonths(month, 1), club.payDay);
   const due = dateInMonth(month, club.payDay);
   return due < club.startDate ? club.startDate : due;
 }
@@ -200,8 +218,8 @@ export function changeClubPayType(tx, clubId, patch, today) {
   const preview = previewChangePayType(tx, clubId);
   for (const id of preview.ids) tx.softDelete('payments', id);
   const updated = tx.update('clubs', club.id, { ...patch, payTypeSince: today });
-  if (updated.payType === 'month') ensureClubPayments(tx, club.id, today);
-  else tx.create('payments', clubPaymentFields(updated, { dueDate: today, packageLessons: updated.packageSize }));
+  if (updated.payType === 'package') tx.create('payments', clubPaymentFields(updated, { dueDate: today, packageLessons: updated.packageSize }));
+  else ensureClubPayments(tx, club.id, today);
   return preview;
 }
 

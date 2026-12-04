@@ -1,5 +1,6 @@
 // Отметки «Был» / «Не был» — общие для Главной и Занятий.
-// «Не был»: у пакета — списать ли занятие (решение 82), у абонемента — продлить ли срок (решение 91).
+// «Не был»: у пакета — списать ли занятие (решение 82), у абонемента — продлить ли срок (решение 91),
+// «по итогам месяца» — без вопросов (решение 99).
 
 import { toggleAttendance } from '../domain/actions.js';
 import { attendanceOn, clubBalance } from '../domain/clubs.js';
@@ -8,9 +9,9 @@ import { h } from '../ui/dom.js';
 import { confirmDialog } from '../ui/layers.js';
 import { openClubForm } from './clubForm.js';
 
-/** Подпись под «Не был» у пакета: что стало с занятием. У абонемента подписи нет. */
+/** Подпись под «Не был» у пакета: что стало с занятием. У других типов подписи нет. */
 export function absenceNote(club, charged) {
-  if (club.payType === 'month') return null;
+  if (club.payType !== 'package') return null;
   return charged ? 'Не был · занятие списано' : 'Не был · занятие осталось в пакете';
 }
 
@@ -19,14 +20,15 @@ export function absenceNote(club, charged) {
  * Пакет (решение 82): «Списать занятие с пакета?»; закрыли без выбора — списано.
  * Абонемент (решение 91): отметка ставится сразу, затем «Продлить абонемент?» —
  * «Изменить дату» открывает форму кружка на сроке абонемента.
+ * По итогам месяца (решение 99): отметка ставится сразу, без вопросов.
  */
 async function mark(ctx, club, date, status) {
   const today = ctx.today();
   const current = attendanceOn(ctx.store.all('attendance'), club.id, date);
   const asking = status === 'absent' && current?.status !== 'absent';
-  if (!asking || club.payType === 'month') {
+  if (!asking || club.payType !== 'package') {
     const ok = await ctx.act((tx) => toggleAttendance(tx, club.id, date, status, today));
-    if (ok && asking) await offerProlong(ctx, club, today);
+    if (ok && asking && club.payType === 'month') await offerProlong(ctx, club, today);
     return ok;
   }
   const charged = await confirmDialog({

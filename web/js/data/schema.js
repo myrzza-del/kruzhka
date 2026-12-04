@@ -34,7 +34,7 @@ export function nextChildColor(children) {
 export const CATEGORIES = ['school_meals', 'school_fee', 'one_time', 'club', 'kindergarten', 'other'];
 export const CHILD_KINDS = ['school', 'kindergarten'];
 export const INSTITUTION_TYPES = ['school', 'kindergarten', 'club', 'other'];
-export const PAY_TYPES = ['month', 'package'];
+export const PAY_TYPES = ['month', 'package', 'postpay'];
 export const ATTENDANCE = ['present', 'absent'];
 export const REMINDER_OFFSETS = [3, 1, 0];
 export const MAX_URL_LENGTH = 2000;
@@ -239,6 +239,9 @@ export function validateRecord(collection, rec) {
   if (collection === 'clubs') {
     if (rec.payType === 'month' && (rec.payDay === null || rec.packageSize !== null)) {
       errors.push(`${where}: для абонемента нужен день оплаты и нет размера пакета`);
+    }
+    if (rec.payType === 'postpay' && (rec.payDay === null || rec.packageSize !== null)) {
+      errors.push(`${where}: для оплаты по итогам месяца нужен день оплаты и нет размера пакета`);
     }
     if (rec.payType === 'package' && (rec.packageSize === null || rec.payDay !== null)) {
       errors.push(`${where}: для пакета нужно число занятий и нет дня оплаты`);

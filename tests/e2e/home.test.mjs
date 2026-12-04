@@ -191,7 +191,7 @@ describe('Главная', () => {
       assert.equal(await dialog.getByLabel('Дата оплаты').inputValue(), '2026-11-26');
       await dialog.getByLabel('Дата оплаты').fill('2026-11-27');
       await dialog.getByRole('button', { name: 'Отметить оплаченным' }).click();
-      assert.equal(await text(dialog.locator('.field__error')), 'Дата оплаты не может быть позже сегодня');
+      assert.equal(await text(dialog.locator('.field__error:not([hidden])')), 'Дата оплаты не может быть позже сегодня');
       await dialog.getByLabel('Дата оплаты').fill('2026-11-26');
       await dialog.getByRole('button', { name: 'Отметить оплаченным' }).click();
       assert.equal(await text(page.locator('.toast')), 'Платёж отмечен оплаченным');
