@@ -1,15 +1,16 @@
-// Форма кружка (раздел 8): ребёнок, название, учреждение, тип оплаты (после создания
-// не меняется), цена, день оплаты 1–28 (абонемент), занятий в пакете 1–99 (пакет),
+// Форма кружка (раздел 8): ребёнок, название, учреждение, тип оплаты (меняется при правке
+// с подтверждением, решение 97), цена, день оплаты 1–28 (абонемент), занятий в пакете 1–99 (пакет),
 // дата начала, график с временем для каждого выбранного дня.
 
 import { isTimeString } from '../core/dates.js';
 import { formatMoney, MAX_AMOUNT, parseMoney } from '../core/money.js';
-import { createClub, ensureClubPayments, setAbonementEnd, updateClub } from '../domain/actions.js';
+import { PAYMENT_FORMS, plural } from '../core/plural.js';
+import { changeClubPayType, createClub, ensureClubPayments, previewChangePayType, setAbonementEnd, updateClub } from '../domain/actions.js';
 import { abonementPeriods, isActive } from '../domain/clubs.js';
 import { formatDay, PAY_TYPE_LABELS, WEEKDAY_FULL } from '../domain/labels.js';
 import { h } from '../ui/dom.js';
 import { makeForm, radioField, selectField, textField } from '../ui/form.js';
-import { openSheet } from '../ui/layers.js';
+import { confirmDialog, openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
 import { dateError } from '../ui/validate.js';
 import { openChildForm } from './childForm.js';
@@ -82,6 +83,22 @@ function scheduleField(initial = []) {
   };
 }
 
+/** Подтверждение смены типа оплаты (решение 97): что удалится и что создастся. */
+async function confirmPayTypeChange(ctx, club, payType) {
+  const preview = await ctx.store.transact((tx) => previewChangePayType(tx, club.id));
+  const removed = preview.count
+    ? `Удалятся неоплаченные платежи кружка: ${preview.count} ${plural(preview.count, PAYMENT_FORMS)} на сумму ${formatMoney(preview.sum)}.`
+    : 'Неоплаченных платежей кружка нет.';
+  const created = payType === 'package'
+    ? 'Будет создан платёж за пакет со сроком сегодня. Остаток пакета считается по отметкам с сегодняшнего дня.'
+    : 'Будут созданы платежи абонемента на этот и два следующих месяца. Срок абонемента считается с даты оплаты.';
+  return confirmDialog({
+    title: 'Сменить тип оплаты?',
+    text: `«${PAY_TYPE_LABELS[club.payType]}» → «${PAY_TYPE_LABELS[payType]}». ${removed} Оплаченные останутся. ${created} Отметки посещений сохранятся.`,
+    okText: 'Сменить',
+  });
+}
+
 /**
  * @param {{ focus?: 'abonementUntil' }} [opts] — после «Не был» форма открывается на сроке абонемента.
  */
@@ -127,14 +144,13 @@ export function openClubForm(ctx, club = null, opts = {}) {
     });
     fields.abonementUntil.input.min = period.start;
   }
-  if (club) {
-    fields.childId.input.disabled = true;
-    for (const input of fields.payType.el.querySelectorAll('input')) input.disabled = true;
-  }
+  if (club) fields.childId.input.disabled = true;
   const syncType = () => {
     const type = fields.payType.value();
     fields.payDay.el.hidden = type !== 'month';
     fields.packageSize.el.hidden = type !== 'package';
+    // Срок абонемента — только пока тип не меняется.
+    if (fields.abonementUntil) fields.abonementUntil.el.hidden = type !== club.payType;
   };
   fields.payType.el.addEventListener('change', syncType);
   syncType();
@@ -143,10 +159,10 @@ export function openClubForm(ctx, club = null, opts = {}) {
     title: club ? 'Кружок' : 'Новый кружок',
     content: (layer) => makeForm({
       fields,
-      extra: club ? h('p', { class: 'form__note', text: 'Тип оплаты и ребёнка после создания изменить нельзя.' }) : null,
+      extra: club ? h('p', { class: 'form__note', text: 'Ребёнка после создания изменить нельзя. При смене типа оплаты приложение попросит подтверждение.' }) : null,
       validate: (v) => {
         const errors = validateClub(v);
-        if (period) {
+        if (period && v.payType === club.payType) {
           const err = dateError(v.abonementUntil, 'Укажите дату');
           if (err) errors.abonementUntil = err;
           else if (v.abonementUntil < period.start) errors.abonementUntil = `Не раньше ${formatDay(period.start)}`;
@@ -163,6 +179,12 @@ export function openClubForm(ctx, club = null, opts = {}) {
           startDate: v.startDate,
           schedule: v.schedule,
         };
+        if (club && v.payType !== club.payType) {
+          if (!(await confirmPayTypeChange(ctx, club, v.payType))) return;
+          const ok = await ctx.act((tx) => changeClubPayType(tx, club.id, { ...data, payType: v.payType }, today), 'Тип оплаты изменён');
+          if (ok) layer.close();
+          return;
+        }
         const ok = await ctx.act((tx) => {
           if (!club) return createClub(tx, { ...data, childId: v.childId, payType: v.payType }, today);
           updateClub(tx, club.id, data);

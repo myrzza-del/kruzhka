@@ -64,7 +64,7 @@ async function openPayments(page, { expandPaid = true } = {}) {
   await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
   await page.locator('[data-screen=payments]').waitFor();
   const paid = page.locator('details[data-group=paid]');
-  if (expandPaid && await paid.count() && !(await paid.evaluate((d) => d.open))) await paid.locator('summary').click();
+  if (expandPaid && await paid.count() && !(await paid.evaluate((d) => d.open))) await paid.locator(':scope > summary').click();
 }
 
 const chip = (page, name) => page.getByRole('group', { name: 'Статус' }).getByRole('button', { name, exact: true });
@@ -514,7 +514,7 @@ describe('«Как оплатить» (решение 81)', () => {
       // Платежи версии 1 на месте (кружок при запуске может досоздать свои платежи).
       assert.ok(v1.payments.every((p) => state.payments.includes(p.id)), 'платежи сохранились');
       delete state.payments;
-      assert.deepEqual(state, { version: 4, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
+      assert.deepEqual(state, { version: 5, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -539,13 +539,13 @@ describe('доработки по проверке на телефоне (реш
       const paid = page.locator('details[data-group=paid]');
       assert.equal(await paid.evaluate((d) => d.open), false, 'по умолчанию свёрнуто');
       assert.equal(await paid.locator('.row', { hasText: 'Форма' }).isVisible(), false);
-      await paid.locator('summary').click();
+      await paid.locator(':scope > summary').click();
       assert.equal(await paid.locator('.row', { hasText: 'Форма' }).isVisible(), true);
       // Раскрытое остаётся раскрытым после перехода по вкладкам.
       await page.getByRole('button', { name: 'Главная', exact: true }).click();
       await openPayments(page, { expandPaid: false });
       assert.equal(await page.locator('details[data-group=paid]').evaluate((d) => d.open), true);
-      await page.locator('details[data-group=paid] summary').click();
+      await page.locator('details[data-group=paid] > summary').click();
       // Фильтр «Оплачено» — только эта группа, раскрытая.
       await chip(page, 'Оплачено').click();
       assert.deepEqual(await page.locator('[data-screen=payments] [data-group]').evaluateAll((els) => els.map((e) => e.dataset.group)), ['paid']);
@@ -576,6 +576,41 @@ describe('доработки по проверке на телефоне (реш
       await page.getByRole('dialog', { name: 'Удалить платёж?' }).getByRole('button', { name: 'Удалить' }).click();
       assert.equal(await text(page.locator('.toast')), 'Платёж удалён');
       assert.equal(await page.getByText('Платежей пока нет').count() + await page.getByText('Ничего не найдено. Измените фильтры.').count(), 1);
+      await assertClean(app);
+    });
+  });
+});
+
+describe('решение 96: «Оплачено» — текущий календарный месяц, раньше — в «Оплачено ранее»', () => {
+  test('оплаты прошлых месяцев — в свёрнутом «Оплачено ранее (N)», раскрываются и сворачиваются; записи не удаляются', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await page.evaluate(async () => {
+        const { getStore } = await import('./js/data/index.js');
+        const store = getStore();
+        const child = await store.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+        const pay = (title, paidDate) => store.transact((tx) => tx.create('payments', {
+          title, childId: child.id, category: 'other', amount: 10000, dueDate: paidDate, paidDate,
+        }));
+        await pay('Ноябрь', '2026-11-10');
+        await pay('Ноябрь 1-е', '2026-11-01');
+        await pay('Октябрь', '2026-10-31');
+        await pay('Август', '2026-08-15');
+      });
+      await openPayments(page);
+      const paid = page.locator('details[data-group=paid]');
+      assert.equal(await text(paid.locator(':scope > summary')), 'Оплачено (4)');
+      const visible = () => paid.locator('.row:visible .row__title').allTextContents();
+      assert.deepEqual(await visible(), ['Ноябрь', 'Ноябрь 1-е']);
+      const older = paid.locator('[data-role=paid-older]');
+      assert.equal(await text(older.locator('summary')), 'Оплачено ранее (2)');
+      await older.locator('summary').click();
+      assert.deepEqual(await visible(), ['Ноябрь', 'Ноябрь 1-е', 'Октябрь', 'Август']);
+      await older.locator('summary').click();
+      assert.deepEqual(await visible(), ['Ноябрь', 'Ноябрь 1-е']);
+      const count = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('payments').length);
+      assert.equal(count, 4);
+      assert.deepEqual(await smallTapTargets(page), []);
       await assertClean(app);
     });
   });

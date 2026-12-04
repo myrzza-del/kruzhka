@@ -38,7 +38,7 @@ function sameDayNextMonth(date) {
  */
 export function abonementPeriods(club, payments) {
   const paid = payments
-    .filter((p) => p.clubId === club.id && p.paidDate !== null)
+    .filter((p) => p.clubId === club.id && p.paidDate !== null && p.clubMonth !== null) // только платежи абонемента
     .sort((a, b) => a.paidDate.localeCompare(b.paidDate) || String(a.clubMonth).localeCompare(String(b.clubMonth)));
   const periods = [];
   let prevEnd = null;
@@ -65,8 +65,10 @@ export function clubBalance(club, { attendance, payments }, today) {
     const daysLeft = diffDays(today, last.end);
     return { type: 'month', paid: true, until: last.end, daysLeft, expired: daysLeft < 0, paymentId: last.paymentId, period: last };
   }
-  const marks = attendance.filter((a) => a.clubId === club.id);
-  const paidPackages = payments.filter((p) => p.clubId === club.id && p.paidDate !== null);
+  // После смены типа (решение 97) считаются только пакеты и отметки с даты смены.
+  const since = club.payTypeSince ?? '';
+  const marks = attendance.filter((a) => a.clubId === club.id && a.date >= since);
+  const paidPackages = payments.filter((p) => p.clubId === club.id && p.paidDate !== null && p.packageLessons !== null);
   const total = paidPackages.reduce((sum, p) => sum + (p.packageLessons ?? club.packageSize), 0);
   const used = marks.filter((a) => a.status === 'present' || a.charged).length;
   return { type: 'package', paid: paidPackages.length > 0, total, used, left: total - used };

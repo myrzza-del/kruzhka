@@ -257,7 +257,7 @@ describe('кружки', () => {
       await page.locator('[data-role=clubs] .row', { hasText: 'Шахматы' }).click();
       await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
       const form = page.locator('dialog[open]');
-      assert.equal(await form.getByLabel('Абонемент на месяц').isDisabled(), true, 'тип оплаты не меняется');
+      assert.equal(await form.getByLabel('Абонемент на месяц').isDisabled(), false, 'тип оплаты меняется с подтверждением (решение 97)');
       assert.equal(await form.getByLabel('Ребёнок').isDisabled(), true);
       await form.getByLabel('Цена, ₽').fill('4 500');
       await form.getByRole('button', { name: 'Сохранить' }).click();
@@ -415,5 +415,53 @@ test('подтверждение архивирования: «Будет уда
     await page.locator('dialog[open]').getByRole('button', { name: 'В архив' }).click();
     assert.equal(await text(page.locator('dialog[open]').last().locator('.sheet__text')),
       'Будет удалён 1 платёж на сумму 3 200 ₽. Удаляются неоплаченные платежи со сроком сегодня и позже; просроченные и оплаченные останутся.');
+  });
+});
+
+describe('решение 97: смена типа оплаты в форме кружка', () => {
+  test('абонемент → пакет: подтверждение с числом и суммой удаляемых платежей; «Отмена» ничего не меняет; «Сменить» — платёж за пакет, «пакет не оплачен»', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await createClubViaForm(page, { title: 'Шахматы', price: '4 000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+      const edit = async () => {
+        await page.locator('[data-role=clubs] .row', { hasText: 'Шахматы' }).click();
+        await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
+        return page.getByRole('dialog', { name: 'Кружок' });
+      };
+      let form = await edit();
+      assert.equal(await form.getByText('Пакет занятий', { exact: true }).isEnabled(), true);
+      await form.getByText('Пакет занятий', { exact: true }).click();
+      assert.equal(await form.getByLabel('День оплаты').isVisible(), false);
+      await form.getByLabel('Занятий в пакете').fill('8');
+      await form.getByLabel('Цена, ₽').fill('3 200');
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      const ask = page.getByRole('dialog', { name: 'Сменить тип оплаты?' });
+      assert.equal(await text(ask.locator('.sheet__text')),
+        '«Абонемент на месяц» → «Пакет занятий». Удалятся неоплаченные платежи кружка: 3 платежа на сумму 12 000 ₽. Оплаченные останутся. Будет создан платёж за пакет со сроком сегодня. Остаток пакета считается по отметкам с сегодняшнего дня. Отметки посещений сохранятся.');
+      await ask.getByRole('button', { name: 'Отмена' }).click();
+      assert.equal(await page.getByRole('dialog', { name: 'Кружок' }).count(), 1, 'форма осталась открытой');
+      assert.equal(await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('clubs')[0].payType), 'month');
+
+      await page.getByRole('dialog', { name: 'Кружок' }).getByRole('button', { name: 'Сохранить' }).click();
+      await ask.getByRole('button', { name: 'Сменить' }).click();
+      assert.equal(await text(page.locator('.toast')), 'Тип оплаты изменён');
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      assert.equal(await balanceOf(page, 'Шахматы'), 'пакет не оплачен');
+      assert.deepEqual((await clubPayments(page, 'Шахматы')).map((p) => [p.due, p.amount]), [['2026-11-26', 320000]]);
+
+      // И обратно: пакет → абонемент.
+      form = await edit();
+      await form.getByText('Абонемент на месяц', { exact: true }).click();
+      await form.getByLabel('День оплаты').fill('5');
+      await form.getByLabel('Цена, ₽').fill('4 000');
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      assert.match(await text(ask.locator('.sheet__text')), /^«Пакет занятий» → «Абонемент на месяц»\. Удалятся неоплаченные платежи кружка: 1 платёж на сумму 3 200 ₽\./);
+      await ask.getByRole('button', { name: 'Сменить' }).click();
+      assert.equal(await balanceOf(page, 'Шахматы'), 'абонемент не оплачен');
+      assert.deepEqual((await clubPayments(page, 'Шахматы')).map((p) => p.due), ['2026-11-05', '2026-12-05', '2027-01-05']);
+      await assertClean(app);
+    });
   });
 });

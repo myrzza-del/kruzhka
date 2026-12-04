@@ -145,7 +145,7 @@ export function monthDueDate(club, month) {
 }
 
 /**
- * Правка кружка. Тип оплаты после создания не меняется. Смена цены меняет только
+ * Правка кружка. Тип оплаты меняется отдельно — changeClubPayType. Смена цены меняет только
  * неоплаченные автоплатежи, которые пользователь не правил вручную.
  * Смена даты начала или дня оплаты (решения 18 и 36, пересмотрены после проверки):
  * неоплаченные автоплатежи абонемента за месяцы до новой даты начала удаляются,
@@ -154,7 +154,7 @@ export function monthDueDate(club, month) {
  */
 export function updateClub(tx, clubId, patch) {
   const club = findOrFail(tx, 'clubs', clubId);
-  if (Object.hasOwn(patch, 'payType') && patch.payType !== club.payType) throw new DomainError('Тип оплаты после создания не меняется');
+  if (Object.hasOwn(patch, 'payType') && patch.payType !== club.payType) throw new DomainError('Тип оплаты меняется отдельно, с подтверждением');
   if (Object.hasOwn(patch, 'childId') && patch.childId !== club.childId) throw new DomainError('Ребёнка кружка сменить нельзя');
   const updated = tx.update('clubs', club.id, patch);
   const scheduleChanged = updated.startDate !== club.startDate || updated.payDay !== club.payDay;
@@ -178,6 +178,31 @@ export function updateClub(tx, clubId, patch) {
     if (Object.keys(change).length) tx.update('payments', p.id, change);
   }
   return updated;
+}
+
+/** Смена типа оплаты (решение 97): что удалится — все неоплаченные платежи, созданные кружком. */
+export function previewChangePayType(tx, clubId) {
+  const removed = tx.all('payments').filter((p) => p.clubId === clubId && p.auto && isUnpaid(p));
+  return { count: removed.length, sum: sumMoney(removed.map((p) => p.amount)), ids: removed.map((p) => p.id) };
+}
+
+/**
+ * Смена типа оплаты (решение владельца 97). Неоплаченные платежи старого типа удаляются,
+ * оплаченные остаются в истории. Абонемент получает платежи на три месяца, пакет — платёж
+ * со сроком сегодня. Дата смены запоминается: остаток пакета считается по отметкам с неё.
+ * patch — все поля формы кружка, включая новый payType, payDay и packageSize.
+ */
+export function changeClubPayType(tx, clubId, patch, today) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (club.archivedAt !== null) throw new DomainError('Кружок в архиве');
+  if (patch.payType === club.payType) throw new DomainError('Тип оплаты не изменился');
+  if (Object.hasOwn(patch, 'childId') && patch.childId !== club.childId) throw new DomainError('Ребёнка кружка сменить нельзя');
+  const preview = previewChangePayType(tx, clubId);
+  for (const id of preview.ids) tx.softDelete('payments', id);
+  const updated = tx.update('clubs', club.id, { ...patch, payTypeSince: today });
+  if (updated.payType === 'month') ensureClubPayments(tx, club.id, today);
+  else tx.create('payments', clubPaymentFields(updated, { dueDate: today, packageLessons: updated.packageSize }));
+  return preview;
 }
 
 /** Что удалит архивирование кружка: неоплаченные будущие платежи (срок сегодня и позже). */

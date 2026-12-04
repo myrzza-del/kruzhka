@@ -12,7 +12,8 @@ import { safeHttpUrl } from '../core/url.js';
 // «Не был» со списанием или переносом занятия (решение 82).
 // Версия 3: цвет ребёнка (решение 88).
 // Версия 4: цвета радуги (решение 92), срок абонемента у оплаты (решение 91).
-export const SCHEMA_VERSION = 4;
+// Версия 5: дата смены типа оплаты кружка (решение 97).
+export const SCHEMA_VERSION = 5;
 // Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
 /** Семь цветов радуги — порядок выбора в форме ребёнка. */
@@ -146,6 +147,7 @@ export const FIELDS = {
     packageSize: v.intOrNull(1, 99),
     startDate: v.date(),
     schedule: v.schedule(),
+    payTypeSince: v.dateOrNull(),
     archivedAt: v.tsOrNull(),
     ...stamps,
   },
@@ -178,7 +180,7 @@ export const DEFAULTS = {
     paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null,
     clubMonth: null, packageLessons: null, auto: false, amountEdited: false, deletedAt: null,
   },
-  clubs: { institutionId: null, payDay: null, packageSize: null, archivedAt: null },
+  clubs: { institutionId: null, payDay: null, packageSize: null, payTypeSince: null, archivedAt: null },
   attendance: { charged: true },
 };
 
@@ -354,6 +356,8 @@ export const MIGRATIONS = {
     children: Array.isArray(d.children) ? d.children.map((x) => ({ ...x, color: V3_TO_V4[x?.color] ?? x?.color })) : d.children,
     payments: Array.isArray(d.payments) ? d.payments.map((x) => ({ ...x, validUntil: null })) : d.payments,
   }),
+  // 4 → 5: тип оплаты кружков не менялся.
+  4: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, payTypeSince: null })) : d.clubs }),
 };
 
 /**

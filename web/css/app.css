@@ -478,3 +478,4 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
 .pay-group .later { margin-top: 8px; }
 .pay-group > .list:empty { display: none; }
+.pay-group__older { margin-top: 8px; }

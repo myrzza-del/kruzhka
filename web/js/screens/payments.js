@@ -1,5 +1,6 @@
 // Оплаты (раздел 7): фильтры, сортировка, группа «Позже», окно и форма платежа.
 
+import { monthOf } from '../core/dates.js';
 import { formatMoney } from '../core/money.js';
 import { isActive } from '../domain/clubs.js';
 import { CATEGORY_FILTERS, STATUS_FILTERS } from '../domain/labels.js';
@@ -13,11 +14,13 @@ import { childDot, childTone } from './childColor.js';
 const filters = { status: 'all', category: 'all', childId: null };
 let laterOpen = false;
 let paidOpen = false;
+let olderOpen = false;
 
 export function resetPaymentFilters() {
   Object.assign(filters, { status: 'all', category: 'all', childId: null });
   laterOpen = false;
   paidOpen = false;
+  olderOpen = false;
 }
 
 /** Группа списка с цветным фоном (решение 95). */
@@ -102,15 +105,25 @@ export function renderPayments(ctx) {
     const overdue = rows('overdue');
     const due = view.main.filter((p) => { const s = paymentStatus(p, today); return s !== 'overdue' && s !== 'paid'; })
       .map((p) => paymentButtonRow(ctx, p, today));
-    const paid = rows('paid');
     // «Оплачено» сворачивается; открыто само, если в фильтре выбрано «Оплачено».
-    const paidGroup = paid.length
+    // Видны оплаты текущего календарного месяца, более ранние — в свёрнутом «Оплачено ранее» (решение 96). Ничего не удаляется.
+    const paidList = view.main.filter((p) => paymentStatus(p, today) === 'paid');
+    const since = monthOf(today);
+    const recent = paidList.filter((p) => monthOf(p.paidDate) >= since).map((p) => paymentButtonRow(ctx, p, today));
+    const older = paidList.filter((p) => monthOf(p.paidDate) < since);
+    const olderBlock = older.length
+      ? h('details', { class: 'later pay-group__older', 'data-role': 'paid-older', open: olderOpen, on: { toggle: (e) => { olderOpen = e.target.open; } } },
+        h('summary', { class: 'later__summary', 'data-key': 'paid-older' }, `Оплачено ранее (${older.length})`),
+        h('ul', { class: 'list', 'data-role': 'payments-list' }, older.map((p) => paymentButtonRow(ctx, p, today))))
+      : null;
+    const paidGroup = paidList.length
       ? h('details', {
         class: ['pay-group', 'pay-group--paid'], 'data-group': 'paid', open: paidOpen || filters.status === 'paid',
         on: { toggle: (e) => { if (filters.status !== 'paid') paidOpen = e.target.open; } },
       },
-      h('summary', { class: 'pay-group__title pay-group__summary', 'data-key': 'paid-group' }, `Оплачено (${paid.length})`),
-      h('ul', { class: 'list', 'data-role': 'payments-list' }, paid))
+      h('summary', { class: 'pay-group__title pay-group__summary', 'data-key': 'paid-group' }, `Оплачено (${paidList.length})`),
+      recent.length ? h('ul', { class: 'list', 'data-role': 'payments-list' }, recent) : null,
+      olderBlock)
       : null;
     body = [
       overdue.length ? group('overdue', 'Просрочено', overdue) : null,

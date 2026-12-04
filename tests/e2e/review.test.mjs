@@ -71,7 +71,7 @@ test('Н8: у оплаченного платежа со ссылкой есть
   await withApp({}, async ({ page }) => {
     await seed(page);
     await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
-    await page.locator('details[data-group=paid] summary').click(); // «Оплачено» свёрнуто (решение 95)
+    await page.locator('details[data-group=paid] > summary').click(); // «Оплачено» свёрнуто (решение 95)
     await page.locator('.row', { hasText: 'Форма' }).click();
     const dialog = page.locator('dialog[open]');
     assert.equal(await dialog.getByRole('button', { name: 'Отменить оплату' }).count(), 1);
