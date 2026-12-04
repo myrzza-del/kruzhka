@@ -89,7 +89,7 @@ test('К2, К4, К5, К8 в браузере: перезапуски, автоп
     }, ids);
     assert.deepEqual(state.chessMonths, ['2026-11', '2026-12', '2027-01'], 'К4: без дублей после перезапусков');
     assert.deepEqual(state.lateDue, ['2026-11-20', '2026-12-05', '2027-01-05'], 'К5');
-    assert.equal(state.balance, 'осталось 6 из 8', 'К2');
+    assert.equal(state.balance, 'абонемент не оплачен', 'К2 по решению 91: абонемент считается по дням с даты оплаты');
     assert.ok(state.pendingCount > 0, 'напоминания перепланированы после перезапуска');
     assert.ok(state.allFuture, 'К8: только будущие моменты');
     assert.equal(state.sample, 'Платёж: Плавание · через 3 дня · 100,50 ₽');

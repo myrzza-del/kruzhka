@@ -1,6 +1,8 @@
 // Кружки: занятия по графику, баланс, расписание дня (раздел 8).
 
-import { addDays, addMonths, dateInMonth, daysInMonth, monthOf, weekday } from '../core/dates.js';
+import { addDays, addMonths, dateInMonth, daysInMonth, diffDays, monthOf, weekday } from '../core/dates.js';
+import { DAY_FORMS, plural } from '../core/plural.js';
+import { formatDay } from './labels.js';
 
 export const isActive = (rec) => rec.archivedAt === null;
 
@@ -23,40 +25,62 @@ export function lessonsInMonth(club, month) {
 }
 
 
+/** Та же дата через месяц (31 января → 28 февраля). */
+function sameDayNextMonth(date) {
+  return dateInMonth(addMonths(monthOf(date), 1), Number(date.slice(8)));
+}
+
 /**
- * Остаток занятий.
- * Абонемент: занятий по графику в текущем месяце − «Был» за месяц.
- * Пакет: оплаченные пакеты × размер − все «Был»; без оплаты — «пакет не оплачен».
- * @returns {{ type: 'month' | 'package', paid: boolean, total: number, used: number, left: number }}
+ * Периоды абонемента (решение владельца 91): каждая оплата — месяц с даты оплаты
+ * (оплатили 3 декабря — до 2 января). Оплата раньше конца прошлого периода продолжает его.
+ * Дату окончания можно изменить (validUntil у оплаты), но не раньше начала периода.
+ * @returns {{ paymentId: string, start: string, end: string, defaultEnd: string }[]}
  */
+export function abonementPeriods(club, payments) {
+  const paid = payments
+    .filter((p) => p.clubId === club.id && p.paidDate !== null)
+    .sort((a, b) => a.paidDate.localeCompare(b.paidDate) || String(a.clubMonth).localeCompare(String(b.clubMonth)));
+  const periods = [];
+  let prevEnd = null;
+  for (const p of paid) {
+    const start = prevEnd !== null && prevEnd >= p.paidDate ? addDays(prevEnd, 1) : p.paidDate;
+    const defaultEnd = addDays(sameDayNextMonth(start), -1);
+    const end = p.validUntil !== null && p.validUntil !== undefined && p.validUntil >= start ? p.validUntil : defaultEnd;
+    periods.push({ paymentId: p.id, start, end, defaultEnd });
+    prevEnd = end;
+  }
+  return periods;
+}
+
 /**
- * Остаток занятий (раздел 8 с изменением владельца, решение 82).
- * «Был» и «Не был · списано» — занятие использовано.
- * «Не был · не списано»:
- *   абонемент — занятие переносится на следующий месяц: в этом месяце оно уже
- *   прошло (использовано), а к следующему месяцу прибавляется (carried);
- *   пакет — занятие остаётся в пакете.
+ * Остаток по кружку.
+ * Абонемент (решение 91): до какой даты действует последний оплаченный период и сколько дней осталось.
+ * Пакет (раздел 8, решение 82): оплаченные пакеты × размер − «Был» и «Не был · списано»;
+ * «Не был · не списано» остаётся в пакете; без оплаты — «пакет не оплачен».
  */
 export function clubBalance(club, { attendance, payments }, today) {
-  const marks = attendance.filter((a) => a.clubId === club.id);
   if (club.payType === 'month') {
-    const month = monthOf(today);
-    const prev = addMonths(month, -1);
-    const thisMonth = marks.filter((a) => monthOf(a.date) === month);
-    const carried = marks.filter((a) => monthOf(a.date) === prev && a.status === 'absent' && !a.charged).length;
-    const total = lessonsInMonth(club, month).length + carried;
-    const used = thisMonth.length; // каждая отметка этого месяца — прошедшее занятие
-    return { type: 'month', paid: true, total, used, left: total - used, carried };
+    const last = abonementPeriods(club, payments).at(-1);
+    if (!last) return { type: 'month', paid: false };
+    const daysLeft = diffDays(today, last.end);
+    return { type: 'month', paid: true, until: last.end, daysLeft, expired: daysLeft < 0, paymentId: last.paymentId, period: last };
   }
+  const marks = attendance.filter((a) => a.clubId === club.id);
   const paidPackages = payments.filter((p) => p.clubId === club.id && p.paidDate !== null);
   const total = paidPackages.reduce((sum, p) => sum + (p.packageLessons ?? club.packageSize), 0);
   const used = marks.filter((a) => a.status === 'present' || a.charged).length;
-  return { type: 'package', paid: paidPackages.length > 0, total, used, left: total - used, carried: 0 };
+  return { type: 'package', paid: paidPackages.length > 0, total, used, left: total - used };
 }
 
-/** «осталось 6 из 8» или «пакет не оплачен». */
+/** «осталось 6 из 8», «пакет не оплачен», «абонемент до 2 января · осталось 30 дней». */
 export function balanceText(b) {
-  if (b.type === 'package' && !b.paid) return 'пакет не оплачен';
+  if (b.type === 'month') {
+    if (!b.paid) return 'абонемент не оплачен';
+    if (b.expired) return `абонемент закончился ${formatDay(b.until)}`;
+    if (b.daysLeft === 0) return `абонемент до ${formatDay(b.until)} · последний день`;
+    return `абонемент до ${formatDay(b.until)} · осталось ${b.daysLeft} ${plural(b.daysLeft, DAY_FORMS)}`;
+  }
+  if (!b.paid) return 'пакет не оплачен';
   return `осталось ${b.left} из ${b.total}`;
 }
 

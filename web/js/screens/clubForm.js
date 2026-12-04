@@ -4,9 +4,9 @@
 
 import { isTimeString } from '../core/dates.js';
 import { formatMoney, MAX_AMOUNT, parseMoney } from '../core/money.js';
-import { createClub, ensureClubPayments, updateClub } from '../domain/actions.js';
-import { isActive } from '../domain/clubs.js';
-import { PAY_TYPE_LABELS, WEEKDAY_FULL } from '../domain/labels.js';
+import { createClub, ensureClubPayments, setAbonementEnd, updateClub } from '../domain/actions.js';
+import { abonementPeriods, isActive } from '../domain/clubs.js';
+import { formatDay, PAY_TYPE_LABELS, WEEKDAY_FULL } from '../domain/labels.js';
 import { h } from '../ui/dom.js';
 import { makeForm, radioField, selectField, textField } from '../ui/form.js';
 import { openSheet } from '../ui/layers.js';
@@ -82,7 +82,10 @@ function scheduleField(initial = []) {
   };
 }
 
-export function openClubForm(ctx, club = null) {
+/**
+ * @param {{ focus?: 'abonementUntil' }} [opts] — после «Не был» форма открывается на сроке абонемента.
+ */
+export function openClubForm(ctx, club = null, opts = {}) {
   const today = ctx.today();
   const children = ctx.store.all('children').filter((c) => isActive(c) || c.id === club?.childId);
   if (children.length === 0) {
@@ -115,6 +118,15 @@ export function openClubForm(ctx, club = null) {
     startDate: textField({ label: 'Дата начала', name: 'startDate', type: 'date', value: club?.startDate ?? today }),
     schedule: scheduleField(club?.schedule),
   };
+  // Срок абонемента (решение 91) — у оплаченного абонемента.
+  const period = club?.payType === 'month' ? abonementPeriods(club, ctx.store.all('payments')).at(-1) : null;
+  if (period) {
+    fields.abonementUntil = textField({
+      label: 'Абонемент действует до', name: 'abonementUntil', type: 'date', value: period.end,
+      hint: `Оплачен с ${formatDay(period.start)}. Обычно — до ${formatDay(period.defaultEnd)}. Можно продлить, например, после пропуска.`,
+    });
+    fields.abonementUntil.input.min = period.start;
+  }
   if (club) {
     fields.childId.input.disabled = true;
     for (const input of fields.payType.el.querySelectorAll('input')) input.disabled = true;
@@ -127,12 +139,20 @@ export function openClubForm(ctx, club = null) {
   fields.payType.el.addEventListener('change', syncType);
   syncType();
 
-  return openSheet({
+  const sheet = openSheet({
     title: club ? 'Кружок' : 'Новый кружок',
     content: (layer) => makeForm({
       fields,
       extra: club ? h('p', { class: 'form__note', text: 'Тип оплаты и ребёнка после создания изменить нельзя.' }) : null,
-      validate: validateClub,
+      validate: (v) => {
+        const errors = validateClub(v);
+        if (period) {
+          const err = dateError(v.abonementUntil, 'Укажите дату');
+          if (err) errors.abonementUntil = err;
+          else if (v.abonementUntil < period.start) errors.abonementUntil = `Не раньше ${formatDay(period.start)}`;
+        }
+        return errors;
+      },
       onSubmit: async (v) => {
         const data = {
           title: v.title.trim(),
@@ -146,10 +166,16 @@ export function openClubForm(ctx, club = null) {
         const ok = await ctx.act((tx) => {
           if (!club) return createClub(tx, { ...data, childId: v.childId, payType: v.payType }, today);
           updateClub(tx, club.id, data);
+          if (period) setAbonementEnd(tx, club.id, v.abonementUntil);
           return ensureClubPayments(tx, club.id, today);
         }, club ? 'Сохранено' : 'Кружок добавлен');
         if (ok) layer.close();
       },
     }),
   });
+  if (opts.focus === 'abonementUntil' && fields.abonementUntil) {
+    fields.abonementUntil.input.scrollIntoView({ block: 'center' });
+    fields.abonementUntil.focus();
+  }
+  return sheet;
 }

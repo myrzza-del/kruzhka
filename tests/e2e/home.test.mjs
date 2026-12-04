@@ -254,10 +254,11 @@ describe('Главная', () => {
       await page.keyboard.press('Enter');
       assert.equal(await row.getByRole('button', { name: 'Был: Шахматы', exact: true }).getAttribute('aria-pressed'), 'false');
       await row.getByRole('button', { name: 'Не был: Шахматы', exact: true }).click();
-      await page.getByRole('dialog', { name: 'Списать занятие с абонемента?' }).getByRole('button', { name: 'Не списывать' }).click();
-      assert.equal(await text(row.locator('[data-role=absence-note]')), 'Не был · занятие перенесено на следующий месяц');
-      const marks = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('attendance').map((a) => [a.date, a.status, a.charged]));
-      assert.deepEqual(marks, [['2026-11-26', 'absent', false]]);
+      // Абонемент оплачен 5 ноября — предлагается продлить (решение 91).
+      await page.getByRole('dialog', { name: 'Продлить абонемент?' }).getByRole('button', { name: 'Нет' }).click();
+      assert.equal(await row.locator('[data-role=absence-note]').count(), 0);
+      const marks = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('attendance').map((a) => [a.date, a.status]));
+      assert.deepEqual(marks, [['2026-11-26', 'absent']]);
       await assertClean(app);
     });
   });
@@ -361,7 +362,7 @@ describe('доработки после проверки на телефоне (
     });
   });
 
-  test('решение 88: цвет ребёнка — выбор в форме, по умолчанию свободный; точка и полоса в Оплатах, Занятиях, на Главной и в «Ещё»', async () => {
+  test('решения 88 и 92: цвет ребёнка (радуга) — выбор в форме, по умолчанию свободный; точка и полоса в Оплатах, Занятиях, на Главной и в «Ещё»', async () => {
     await withApp({}, async (app) => {
       const { page } = app;
       await seedHome(page); // Маша — первый ребёнок, синий
@@ -370,25 +371,25 @@ describe('доработки после проверки на телефоне (
       const form = page.locator('dialog[open]');
       await form.getByLabel('Имя').fill('<b>Петя</b>');
       assert.equal(await form.getByRole('radio', { name: 'Зелёный' }).isChecked(), true, 'свободный цвет по умолчанию');
-      await form.getByText('Малиновый', { exact: true }).click();
+      await form.getByRole('radio', { name: 'Красный' }).check();
       await form.getByRole('button', { name: 'Сохранить' }).click();
       const colors = await page.evaluate(async () => (await import('./js/data/index.js')).getStore().all('children').map((c) => [c.name, c.color]));
-      assert.deepEqual(colors, [['Маша', 'blue'], ['<b>Петя</b>', 'raspberry']]);
+      assert.deepEqual(colors, [['Маша', 'blue'], ['<b>Петя</b>', 'red']]);
       assert.equal(await page.locator('[data-role=children] b').count(), 0, 'имя — текст');
-      assert.equal(await page.locator('[data-role=children] .row.child--raspberry .child-dot--raspberry').count(), 1);
+      assert.equal(await page.locator('[data-role=children] .row.child--red .child-dot--red').count(), 1);
 
       // Платёж Пети в Оплатах — малиновая полоса и точка; платежи Маши — синие.
       await page.evaluate(async () => {
         const store = (await import('./js/data/index.js')).getStore();
-        const petya = store.all('children').find((c) => c.color === 'raspberry');
+        const petya = store.all('children').find((c) => c.color === 'red');
         await store.transact((tx) => tx.create('payments', { title: 'Бассейн', childId: petya.id, category: 'other', amount: 50000, dueDate: '2026-12-03' }));
       });
       await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
       const rowColor = (title) => page.locator('[data-role=payments-list] .row', { hasText: title }).evaluate((el) => [
         getComputedStyle(el).borderLeftColor, getComputedStyle(el).borderLeftWidth, getComputedStyle(el.querySelector('.child-dot')).backgroundColor,
       ]);
-      assert.deepEqual(await rowColor('Бассейн'), ['rgb(194, 24, 91)', '6px', 'rgb(194, 24, 91)']);
-      assert.deepEqual(await rowColor('Экскурсия'), ['rgb(31, 95, 166)', '6px', 'rgb(31, 95, 166)']);
+      assert.deepEqual(await rowColor('Бассейн'), ['rgb(211, 47, 47)', '6px', 'rgb(211, 47, 47)']);
+      assert.deepEqual(await rowColor('Экскурсия'), ['rgb(40, 53, 147)', '6px', 'rgb(40, 53, 147)']);
 
       // Занятия и Главная: строки занятий и кружков Маши — синие.
       await page.getByRole('button', { name: 'Занятия', exact: true }).click();
@@ -402,9 +403,9 @@ describe('доработки после проверки на телефоне (
       await page.getByRole('button', { name: 'Ещё', exact: true }).click();
       await page.locator('[data-role=children] .row', { hasText: 'Маша' }).click();
       await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
-      await page.locator('dialog[open]').getByText('Бирюзовый', { exact: true }).click();
+      await page.locator('dialog[open]').getByRole('radio', { name: 'Голубой' }).check();
       await page.locator('dialog[open]').getByRole('button', { name: 'Сохранить' }).click();
-      assert.equal(await page.locator('[data-role=children] .row', { hasText: 'Маша' }).evaluate((el) => el.classList.contains('child--teal')), true);
+      assert.equal(await page.locator('[data-role=children] .row', { hasText: 'Маша' }).evaluate((el) => el.classList.contains('child--lightblue')), true);
       await assertClean(app);
     });
   });

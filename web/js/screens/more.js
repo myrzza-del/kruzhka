@@ -4,7 +4,8 @@ import { formatMoney } from '../core/money.js';
 import { CLUB_FORMS, plural, PAYMENT_FORMS, WILL_BE_DELETED, WILL_GO } from '../core/plural.js';
 import { archiveChild, previewArchiveChild } from '../domain/actions.js';
 import { isActive } from '../domain/clubs.js';
-import { CHILD_KIND_LABELS, INSTITUTION_TYPE_LABELS } from '../domain/labels.js';
+import { CHILD_KIND_LABELS, inMonth, INSTITUTION_TYPE_LABELS } from '../domain/labels.js';
+import { lastMonthSpending } from '../domain/payments.js';
 import { h } from '../ui/dom.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { openChildForm } from './childForm.js';
@@ -67,6 +68,24 @@ function block(id, title, addLabel, onAdd, ...content) {
     ...content);
 }
 
+/** «Оплачено в ноябре»: всего и по детям (решение 94). */
+function spendingBlock(ctx) {
+  const s = lastMonthSpending(ctx.store.all('payments'), ctx.today());
+  const title = `Оплачено ${inMonth(s.month)}`;
+  return block('sec-spending', title, null, null,
+    s.total === 0
+      ? h('p', { class: 'card empty__text', 'data-role': 'spending', text: `${title.replace('Оплачено', 'Оплат')} не было.` })
+      : h('div', { class: 'card spending', 'data-role': 'spending' },
+        h('ul', { class: 'spending__list' }, s.byChild.map(({ childId, sum }) => {
+          const child = ctx.store.get('children', childId);
+          return h('li', { class: 'spending__row', 'data-child': childId },
+            h('span', { class: 'spending__name' }, childDot(child), child?.name ?? 'Без ребёнка'),
+            h('span', { class: 'spending__sum', text: formatMoney(sum) }));
+        })),
+        h('p', { class: 'spending__row spending__total' },
+          h('span', { text: 'Всего' }), h('span', { 'data-role': 'spending-total', text: formatMoney(s.total) }))));
+}
+
 export function renderMore(ctx) {
   const children = ctx.store.all('children');
   const active = children.filter(isActive);
@@ -78,6 +97,7 @@ export function renderMore(ctx) {
 
   return h('section', { class: 'screen', 'data-screen': 'more' },
     h('h1', { class: 'screen__title', text: 'Ещё' }),
+    spendingBlock(ctx),
     block('sec-children', 'Дети', '+ Ребёнок', () => openChildForm(ctx),
       active.length
         ? h('ul', { class: 'list', 'data-role': 'children' }, active.map(childRow))

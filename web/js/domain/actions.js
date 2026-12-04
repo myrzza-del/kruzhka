@@ -4,7 +4,7 @@
 import { addMonths, dateInMonth, monthOf } from '../core/dates.js';
 import { sumMoney } from '../core/money.js';
 import { isUnpaid } from './payments.js';
-import { attendanceOn } from './clubs.js';
+import { abonementPeriods, attendanceOn } from './clubs.js';
 
 export class DomainError extends Error {
   constructor(message) {
@@ -24,21 +24,44 @@ const findOrFail = (tx, col, id) => {
 export function markPaid(tx, paymentId, date) {
   const p = findOrFail(tx, 'payments', paymentId);
   if (!isUnpaid(p)) throw new DomainError('Платёж уже оплачен');
-  return tx.update('payments', p.id, { paidDate: date });
+  return tx.update('payments', p.id, { paidDate: date, validUntil: null });
 }
 
 export function cancelPaid(tx, paymentId) {
   const p = findOrFail(tx, 'payments', paymentId);
   if (isUnpaid(p)) throw new DomainError('Платёж не оплачен');
-  return tx.update('payments', p.id, { paidDate: null });
+  return tx.update('payments', p.id, { paidDate: null, validUntil: null });
 }
 
-/** Удаление: оплаченный — сначала «Отменить оплату»; созданный кружком не удаляется. */
+/**
+ * Платёж кружка, который удалять нельзя: кружок ещё работает и создаст платёж заново.
+ * Платёж кружка из архива удаляется как обычный (решение 93).
+ */
+export function isLockedClubPayment(p, clubs) {
+  if (!p.auto) return false;
+  const club = clubs.find((c) => c.id === p.clubId);
+  return !!club && club.archivedAt === null;
+}
+
+/** Удаление: оплаченный — сначала «Отменить оплату»; созданный работающим кружком не удаляется. */
 export function deletePayment(tx, paymentId) {
   const p = findOrFail(tx, 'payments', paymentId);
   if (!isUnpaid(p)) throw new DomainError('Сначала отмените оплату');
-  if (p.auto) throw new DomainError('Платёж создан кружком. Чтобы убрать его, отправьте кружок в архив.');
+  if (isLockedClubPayment(p, tx.all('clubs'))) throw new DomainError('Платёж создан кружком. Чтобы убрать его, отправьте кружок в архив.');
   tx.softDelete('payments', p.id);
+}
+
+/**
+ * Дата окончания абонемента (решение 91): меняется у последнего оплаченного периода.
+ * date — новая дата или null (вернуть «месяц с даты оплаты»).
+ */
+export function setAbonementEnd(tx, clubId, date) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (club.payType !== 'month') throw new DomainError('Срок есть только у абонемента');
+  const last = abonementPeriods(club, tx.all('payments')).at(-1);
+  if (!last) throw new DomainError('Абонемент не оплачен');
+  if (date !== null && date < last.start) throw new DomainError('Дата окончания раньше начала абонемента');
+  return tx.update('payments', last.paymentId, { validUntil: date === last.defaultEnd ? null : date });
 }
 
 /** Правка платежа. Ручная смена суммы автоплатежа запоминается, чтобы смена цены кружка её не откатила. */

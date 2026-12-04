@@ -11,16 +11,23 @@ import { safeHttpUrl } from '../core/url.js';
 // Версия 2 (F2): комментарий «Как оплатить» у платежа и учреждения (решение 81),
 // «Не был» со списанием или переносом занятия (решение 82).
 // Версия 3: цвет ребёнка (решение 88).
-export const SCHEMA_VERSION = 3;
+// Версия 4: цвета радуги (решение 92), срок абонемента у оплаты (решение 91).
+export const SCHEMA_VERSION = 4;
 // Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
-export const CHILD_COLORS = ['blue', 'green', 'orange', 'purple', 'raspberry', 'teal'];
+/** Семь цветов радуги — порядок выбора в форме ребёнка. */
+export const CHILD_COLORS = ['red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'violet'];
+/** Порядок цветов по умолчанию: красный (как «просрочено») и жёлтый — последними. */
+const DEFAULT_COLOR_ORDER = ['blue', 'green', 'orange', 'violet', 'lightblue', 'red', 'yellow'];
+// Палитра версии 3 — нужна только миграциям.
+const V3_COLORS = ['blue', 'green', 'orange', 'purple', 'raspberry', 'teal'];
+const V3_TO_V4 = { blue: 'blue', green: 'green', orange: 'orange', purple: 'violet', raspberry: 'red', teal: 'lightblue' };
 
 /** Цвет нового ребёнка: первый, которого нет у детей без архива; если заняты все — по кругу. */
 export function nextChildColor(children) {
   const active = children.filter((c) => !c.archivedAt);
   const used = new Set(active.map((c) => c.color));
-  return CHILD_COLORS.find((c) => !used.has(c)) ?? CHILD_COLORS[active.length % CHILD_COLORS.length];
+  return DEFAULT_COLOR_ORDER.find((c) => !used.has(c)) ?? DEFAULT_COLOR_ORDER[active.length % DEFAULT_COLOR_ORDER.length];
 }
 
 export const CATEGORIES = ['school_meals', 'school_fee', 'one_time', 'club', 'kindergarten', 'other'];
@@ -118,6 +125,7 @@ export const FIELDS = {
     institutionId: v.idOrNull(),
     cabinetUrl: v.urlOrNull(),
     note: v.text(0, NOTE_MAX),
+    validUntil: v.dateOrNull(),
     remind: v.bool(),
     clubId: v.idOrNull(),
     clubMonth: v.monthOrNull(),
@@ -167,7 +175,7 @@ export const DEFAULTS = {
   children: { group: '', birthYear: null, institutionId: null, archivedAt: null },
   institutions: { cabinetUrl: null, note: '' },
   payments: {
-    paidDate: null, institutionId: null, cabinetUrl: null, note: '', remind: true, clubId: null,
+    paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null,
     clubMonth: null, packageLessons: null, auto: false, amountEdited: false, deletedAt: null,
   },
   clubs: { institutionId: null, payDay: null, packageSize: null, archivedAt: null },
@@ -337,9 +345,15 @@ export const MIGRATIONS = {
     if (!Array.isArray(d.children)) return d;
     const order = d.children.map((_, i) => i)
       .sort((a, b) => String(d.children[a]?.createdAt).localeCompare(String(d.children[b]?.createdAt)) || a - b);
-    const colorOf = new Map(order.map((i, k) => [i, CHILD_COLORS[k % CHILD_COLORS.length]]));
+    const colorOf = new Map(order.map((i, k) => [i, V3_COLORS[k % V3_COLORS.length]]));
     return { ...d, children: d.children.map((x, i) => ({ ...x, color: colorOf.get(i) })) };
   },
+  // 3 → 4: цвета радуги вместо шести прежних; у оплаты — своя дата окончания абонемента (пусто).
+  3: (d) => ({
+    ...d,
+    children: Array.isArray(d.children) ? d.children.map((x) => ({ ...x, color: V3_TO_V4[x?.color] ?? x?.color })) : d.children,
+    payments: Array.isArray(d.payments) ? d.payments.map((x) => ({ ...x, validUntil: null })) : d.payments,
+  }),
 };
 
 /**

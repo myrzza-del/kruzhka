@@ -59,9 +59,12 @@ async function seed(page, { twoChildren = true } = {}) {
   }, twoChildren);
 }
 
-async function openPayments(page) {
+/** Открывает «Оплаты»; группа «Оплачено» свёрнута по умолчанию (решение 95) — тесты списка её раскрывают. */
+async function openPayments(page, { expandPaid = true } = {}) {
   await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
   await page.locator('[data-screen=payments]').waitFor();
+  const paid = page.locator('details[data-group=paid]');
+  if (expandPaid && await paid.count() && !(await paid.evaluate((d) => d.open))) await paid.locator('summary').click();
 }
 
 const chip = (page, name) => page.getByRole('group', { name: 'Статус' }).getByRole('button', { name, exact: true });
@@ -511,10 +514,69 @@ describe('«Как оплатить» (решение 81)', () => {
       // Платежи версии 1 на месте (кружок при запуске может досоздать свои платежи).
       assert.ok(v1.payments.every((p) => state.payments.includes(p.id)), 'платежи сохранились');
       delete state.payments;
-      assert.deepEqual(state, { version: 3, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
+      assert.deepEqual(state, { version: 4, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
     }
+  });
+});
+
+describe('доработки по проверке на телефоне (решения 93 и 95)', () => {
+  test('решение 95: группы «Просрочено», «К оплате», «Оплачено» разного цвета; «Оплачено» свёрнуто и раскрывается; фильтр «Оплачено» открывает его', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await seed(page);
+      await openPayments(page, { expandPaid: false });
+      const groups = await page.locator('[data-screen=payments] [data-group]').evaluateAll((els) => els.map((e) => [
+        e.dataset.group, e.querySelector('.pay-group__title').textContent, getComputedStyle(e).backgroundColor,
+      ]));
+      assert.deepEqual(groups, [
+        ['overdue', 'Просрочено (1)', 'rgb(251, 230, 228)'],
+        ['due', 'К оплате (2)', 'rgb(227, 237, 248)'],
+        ['paid', 'Оплачено (2)', 'rgb(226, 242, 231)'],
+      ]);
+      const paid = page.locator('details[data-group=paid]');
+      assert.equal(await paid.evaluate((d) => d.open), false, 'по умолчанию свёрнуто');
+      assert.equal(await paid.locator('.row', { hasText: 'Форма' }).isVisible(), false);
+      await paid.locator('summary').click();
+      assert.equal(await paid.locator('.row', { hasText: 'Форма' }).isVisible(), true);
+      // Раскрытое остаётся раскрытым после перехода по вкладкам.
+      await page.getByRole('button', { name: 'Главная', exact: true }).click();
+      await openPayments(page, { expandPaid: false });
+      assert.equal(await page.locator('details[data-group=paid]').evaluate((d) => d.open), true);
+      await page.locator('details[data-group=paid] summary').click();
+      // Фильтр «Оплачено» — только эта группа, раскрытая.
+      await chip(page, 'Оплачено').click();
+      assert.deepEqual(await page.locator('[data-screen=payments] [data-group]').evaluateAll((els) => els.map((e) => e.dataset.group)), ['paid']);
+      assert.equal(await page.locator('details[data-group=paid]').evaluate((d) => d.open), true);
+      assert.deepEqual(await smallTapTargets(page), []);
+      await assertClean(app);
+    });
+  });
+
+  test('решение 93: просроченный платёж кружка из архива удаляется с подтверждением', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await page.evaluate(async () => {
+        const { getStore } = await import('./js/data/index.js');
+        const { archiveClub, createClub } = await import('./js/domain/actions.js');
+        const store = getStore();
+        const child = await store.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+        const club = await store.transact((tx) => createClub(tx, {
+          childId: child.id, title: 'Шахматы', payType: 'month', price: 400000, payDay: 5, startDate: '2026-11-03',
+          schedule: [{ weekday: 2, time: '17:00' }],
+        }, '2026-11-26'));
+        await store.transact((tx) => archiveClub(tx, club.id, '2026-11-26', '2026-11-26T07:00:00.000Z'));
+      });
+      await openPayments(page);
+      assert.deepEqual(await titles(page), ['Шахматы']);
+      await page.locator('[data-role=payments-list] .row').click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Удалить' }).click();
+      await page.getByRole('dialog', { name: 'Удалить платёж?' }).getByRole('button', { name: 'Удалить' }).click();
+      assert.equal(await text(page.locator('.toast')), 'Платёж удалён');
+      assert.equal(await page.getByText('Платежей пока нет').count() + await page.getByText('Ничего не найдено. Измените фильтры.').count(), 1);
+      await assertClean(app);
+    });
   });
 });

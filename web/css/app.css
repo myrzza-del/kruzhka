@@ -348,7 +348,10 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .week__day.is-on.has-lesson::after { background: var(--primary-text); }
 
 .row__note { margin: 0; width: 100%; color: var(--muted); font-size: 0.9375rem; }
-.row__balance { margin: 0; font-weight: 700; white-space: nowrap; display: block; }
+.row__balance { margin: 0; font-weight: 700; display: block; text-align: right; max-width: 56%; overflow-wrap: anywhere; }
+/* Срок абонемента — в две строки: «до 19 декабря» и «осталось 15 дней» (разделитель « · » виден только в одной строке). */
+.row__balance .balance__sep { font-size: 0; }
+.row__balance .balance__part { display: block; }
 .row__balance.is-unpaid { color: var(--danger); }
 
 .sched { display: grid; gap: 8px; }
@@ -421,16 +424,29 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .block--pay .block__title::before { background: var(--primary); }
 .block--lessons .block__title::before { background: var(--ok); }
 
-/* Цвет ребёнка (решение 88): все цвета ≥ 3:1 на белом. */
+/* Цвет ребёнка (решения 88 и 92): семь цветов радуги, все ≥ 3:1 на белом. */
 .child-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; flex: none; }
 .child-tone { border-left-width: 6px; }
-.child-dot--blue { background: #1f5fa6; }      .child--blue { border-left-color: #1f5fa6; }
+.child-dot--red { background: #d32f2f; }       .child--red { border-left-color: #d32f2f; }
+.child-dot--orange { background: #e65100; }    .child--orange { border-left-color: #e65100; }
+.child-dot--yellow { background: #a67c00; }    .child--yellow { border-left-color: #a67c00; }
 .child-dot--green { background: #2e7d32; }     .child--green { border-left-color: #2e7d32; }
-.child-dot--orange { background: #b45309; }    .child--orange { border-left-color: #b45309; }
-.child-dot--purple { background: #7b3fa0; }    .child--purple { border-left-color: #7b3fa0; }
-.child-dot--raspberry { background: #c2185b; } .child--raspberry { border-left-color: #c2185b; }
-.child-dot--teal { background: #00796b; }      .child--teal { border-left-color: #00796b; }
-.choice__item .child-dot { margin: 0 6px 0 2px; }
+.child-dot--lightblue { background: #0288d1; } .child--lightblue { border-left-color: #0288d1; }
+.child-dot--blue { background: #283593; }      .child--blue { border-left-color: #283593; }
+.child-dot--violet { background: #7b1fa2; }    .child--violet { border-left-color: #7b1fa2; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+/* Выбор цвета: кружки 32 px в поле нажатия 48 px; выбранный — с кольцом. */
+.choice--swatches { gap: 2px; flex-wrap: nowrap; }
+.choice--swatches .choice__item { position: relative; padding: 0; width: 44px; height: 48px; min-height: 48px; flex: none; justify-content: center; border: 0; background: none; box-shadow: none; }
+.choice--swatches .choice__item input { position: absolute; opacity: 0; width: 44px; height: 48px; margin: 0; cursor: pointer; }
+.choice--swatches .swatch { display: block; width: 32px; height: 32px; border-radius: 50%; }
+.choice--swatches input:checked + span .swatch { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--text); }
+.choice--swatches input:focus-visible + span .swatch { outline: 3px solid var(--focus); outline-offset: 5px; }
+.choice--swatches .choice__item:has(input:checked) { box-shadow: none; }
 
 /* Прошедшее неотмеченное занятие (решение 86). */
 .row--lesson.is-due { background: #fff4d6; border-top-color: var(--warn); border-right-color: var(--warn); border-bottom-color: var(--warn); }
@@ -440,3 +456,25 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
   content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
   background: #d97706; box-shadow: 0 0 0 2px var(--surface);
 }
+
+/* «Оплачено в ноябре» (решение 94). */
+.spending { display: grid; gap: 8px; }
+.spending__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.spending__row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; }
+.spending__name { min-width: 0; overflow-wrap: anywhere; }
+.spending__sum { font-weight: 700; white-space: nowrap; }
+.spending__total { border-top: 1px solid var(--border); padding-top: 8px; font-weight: 700; }
+
+/* Группы в «Оплатах» (решение 95): просрочено — красноватый фон, к оплате — голубой, оплачено — зелёный. */
+.pay-group { margin-top: 16px; padding: 12px; border-radius: var(--radius); }
+.pay-group--overdue { background: #fbe6e4; }
+.pay-group--due { background: #e3edf8; }
+.pay-group--paid { background: #e2f2e7; }
+.pay-group__title { margin: 0 0 8px; font-size: 1.0625rem; font-weight: 700; }
+.pay-group--overdue .pay-group__title { color: var(--danger); }
+.pay-group--due .pay-group__title { color: var(--primary); }
+.pay-group--paid .pay-group__title { color: var(--ok); }
+.pay-group__summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; margin: 0; list-style-position: inside; }
+details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
+.pay-group .later { margin-top: 8px; }
+.pay-group > .list:empty { display: none; }

@@ -3,7 +3,7 @@
 import { formatMoney } from '../core/money.js';
 import { isActive } from '../domain/clubs.js';
 import { CATEGORY_FILTERS, STATUS_FILTERS } from '../domain/labels.js';
-import { paymentsView } from '../domain/payments.js';
+import { paymentStatus, paymentsView } from '../domain/payments.js';
 import { h } from '../ui/dom.js';
 import { openPaymentForm } from './paymentForm.js';
 import { dueLine, openPaymentDetails } from './paymentDetails.js';
@@ -12,10 +12,20 @@ import { childDot, childTone } from './childColor.js';
 /** Фильтры живут, пока открыто приложение. */
 const filters = { status: 'all', category: 'all', childId: null };
 let laterOpen = false;
+let paidOpen = false;
 
 export function resetPaymentFilters() {
   Object.assign(filters, { status: 'all', category: 'all', childId: null });
   laterOpen = false;
+  paidOpen = false;
+}
+
+/** Группа списка с цветным фоном (решение 95). */
+function group(kind, title, rows, extra = null) {
+  return h('section', { class: ['pay-group', `pay-group--${kind}`], 'data-group': kind, 'aria-label': title },
+    h('h2', { class: 'pay-group__title', text: `${title} (${rows.length})` }),
+    h('ul', { class: 'list', 'data-role': 'payments-list' }, rows),
+    extra);
 }
 
 /** Строка платежа — кнопка, открывающая окно платежа. */
@@ -88,9 +98,24 @@ export function renderPayments(ctx) {
         h('summary', { class: 'later__summary', 'data-key': 'later' }, `Позже (${view.later.length})`),
         h('ul', { class: 'list' }, view.later.map((p) => paymentButtonRow(ctx, p, today))))
       : null;
+    const rows = (status) => view.main.filter((p) => paymentStatus(p, today) === status).map((p) => paymentButtonRow(ctx, p, today));
+    const overdue = rows('overdue');
+    const due = view.main.filter((p) => { const s = paymentStatus(p, today); return s !== 'overdue' && s !== 'paid'; })
+      .map((p) => paymentButtonRow(ctx, p, today));
+    const paid = rows('paid');
+    // «Оплачено» сворачивается; открыто само, если в фильтре выбрано «Оплачено».
+    const paidGroup = paid.length
+      ? h('details', {
+        class: ['pay-group', 'pay-group--paid'], 'data-group': 'paid', open: paidOpen || filters.status === 'paid',
+        on: { toggle: (e) => { if (filters.status !== 'paid') paidOpen = e.target.open; } },
+      },
+      h('summary', { class: 'pay-group__title pay-group__summary', 'data-key': 'paid-group' }, `Оплачено (${paid.length})`),
+      h('ul', { class: 'list', 'data-role': 'payments-list' }, paid))
+      : null;
     body = [
-      view.main.length ? h('ul', { class: 'list', 'data-role': 'payments-list' }, view.main.map((p) => paymentButtonRow(ctx, p, today))) : null,
-      later,
+      overdue.length ? group('overdue', 'Просрочено', overdue) : null,
+      due.length || later ? group('due', 'К оплате', due, later) : null,
+      paidGroup,
     ];
   }
 

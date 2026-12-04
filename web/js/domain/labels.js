@@ -32,7 +32,7 @@ export const STATUS_LABELS = { due: 'К оплате', paid: 'Оплачено',
 
 export const CHILD_KIND_LABELS = { school: 'Школа', kindergarten: 'Сад' };
 export const CHILD_COLOR_LABELS = {
-  blue: 'Синий', green: 'Зелёный', orange: 'Оранжевый', purple: 'Фиолетовый', raspberry: 'Малиновый', teal: 'Бирюзовый',
+  red: 'Красный', orange: 'Оранжевый', yellow: 'Жёлтый', green: 'Зелёный', lightblue: 'Голубой', blue: 'Синий', violet: 'Фиолетовый',
 };
 export const INSTITUTION_TYPE_LABELS = { school: 'Школа', kindergarten: 'Сад', club: 'Кружок', other: 'Другое' };
 export const PAY_TYPE_LABELS = { month: 'Абонемент на месяц', package: 'Пакет занятий' };
@@ -41,6 +41,13 @@ export const WEEKDAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', '�
 export const WEEKDAY_FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
 
 const MONTHS_GENITIVE = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const MONTHS_PREPOSITIONAL = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
+
+/** «в ноябре» — для «Оплачено в ноябре». */
+export function inMonth(month) {
+  return `в ${MONTHS_PREPOSITIONAL[Number(month.slice(5)) - 1]}`;
+}
+
 const MONTHS_NOMINATIVE = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 
 /** «2026-11-09» → «9 ноября». */

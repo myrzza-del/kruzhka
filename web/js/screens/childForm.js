@@ -41,10 +41,12 @@ export function openChildForm(ctx, child = null) {
       label: 'Учреждение', name: 'institutionId', value: child?.institutionId ?? '',
       options: [{ value: '', label: 'Не выбрано' }, ...institutions.map((i) => ({ value: i.id, label: i.name }))],
     }),
+    // Решение 92: семь цветов радуги, крупные кружки; название цвета — только для чтения с экрана.
     color: radioField({
       label: 'Цвет', name: 'color', value: child?.color ?? nextChildColor(ctx.store.all('children')),
+      variant: 'swatches',
       options: Object.entries(CHILD_COLOR_LABELS).map(([value, label]) => ({
-        value, label: [h('span', { class: ['child-dot', `child-dot--${value}`], 'aria-hidden': 'true' }), label],
+        value, label: [h('span', { class: ['swatch', `child-dot--${value}`], 'aria-hidden': 'true' }), h('span', { class: 'visually-hidden', text: label })],
       })),
     }),
   };

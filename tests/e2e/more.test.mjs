@@ -247,3 +247,59 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+describe('решение 94: «Оплачено в ноябре»', () => {
+  test('сумма за прошлый месяц по дате оплаты — всего и по детям, с цветом ребёнка; без оплат — «Оплат в ноябре не было.»', async () => {
+    await withApp({ time: '2026-12-04T07:00:00Z' }, async (app) => {
+      const { page } = app;
+      await openMore(page);
+      assert.equal(await text(page.locator('#sec-spending')), 'Оплачено в ноябре');
+      assert.equal(await text(page.locator('[data-role=spending]')), 'Оплат в ноябре не было.');
+      await page.evaluate(async (xss) => {
+        const { getStore } = await import('./js/data/index.js');
+        const store = getStore();
+        const masha = await store.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+        const petya = await store.transact((tx) => tx.create('children', { name: xss.slice(0, 40), kind: 'kindergarten' }));
+        const pay = (child, title, amount, paidDate) => store.transact((tx) => tx.create('payments', {
+          title, childId: child.id, category: 'other', amount, dueDate: '2026-11-20', paidDate,
+        }));
+        await pay(masha, 'Питание', 10050, '2026-11-03');
+        await pay(masha, 'Шахматы', 400000, '2026-11-30');
+        await pay(petya, 'Сад', 300000, '2026-11-15');
+        await pay(petya, 'Декабрь', 99900, '2026-12-01'); // не в ноябре
+        await pay(masha, 'Не оплачен', 5000, null);
+      }, XSS);
+      const rows = await page.locator('[data-role=spending] .spending__list li').evaluateAll((els) => els.map((e) => [e.querySelector('.spending__name').textContent, e.querySelector('.spending__sum').textContent.replace(/\s/g, ' ')]));
+      assert.deepEqual(rows, [['Маша', '4 100,50 ₽'], [XSS.slice(0, 40), '3 000 ₽']]);
+      assert.equal((await page.locator('[data-role=spending-total]').textContent()).replace(/\s/g, ' '), '7 100,50 ₽');
+      assert.equal(await page.locator('[data-role=spending] .child-dot--blue').count(), 1);
+      await assertClean(app);
+    });
+  });
+});
+
+describe('решение 92: выбор цвета ребёнка', () => {
+  test('семь кружков радуги по 32 px в поле нажатия 48 px, без видимых подписей; выбранный — с кольцом; с клавиатуры стрелками', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await openMore(page);
+      await page.getByRole('button', { name: '+ Ребёнок' }).click();
+      const group = page.locator('dialog[open] .choice--swatches');
+      const radios = group.getByRole('radio');
+      assert.deepEqual(await radios.evaluateAll((els) => els.map((e) => e.labels[0].textContent)),
+        ['Красный', 'Оранжевый', 'Жёлтый', 'Зелёный', 'Голубой', 'Синий', 'Фиолетовый']);
+      const sizes = await group.locator('.swatch').evaluateAll((els) => els.map((e) => `${e.getBoundingClientRect().width}x${e.getBoundingClientRect().height}`));
+      assert.deepEqual([...new Set(sizes)], ['32x32']);
+      const items = await group.locator('.choice__item').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+      assert.ok(items.every((w) => w >= 44), 'поле нажатия не меньше 44 px');
+      assert.deepEqual([...new Set(await group.locator('.visually-hidden').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width <= 1)))], [true], 'подписи не видны (1 px, только для чтения с экрана)');
+      assert.equal(await group.getByRole('radio', { name: 'Синий' }).isChecked(), true);
+      const ring = () => group.locator('input:checked + span .swatch').evaluate((e) => getComputedStyle(e).boxShadow);
+      assert.match(await ring(), /rgb\(27, 29, 33\)/);
+      await group.getByRole('radio', { name: 'Синий' }).focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await group.getByRole('radio', { name: 'Фиолетовый' }).isChecked(), true);
+      await assertClean(app);
+    });
+  });
+});

@@ -58,8 +58,8 @@ export function textAreaField({ label, name, value = '', hint, rows = 3 }) {
 }
 
 /** Выбор одного варианта кнопками-переключателями. */
-export function radioField({ label, name, options, value }) {
-  const group = h('div', { class: 'choice', role: 'radiogroup' });
+export function radioField({ label, name, options, value, variant = null }) {
+  const group = h('div', { class: ['choice', variant ? `choice--${variant}` : null], role: 'radiogroup' });
   const legendId = uid('legend');
   group.setAttribute('aria-labelledby', legendId);
   const groupName = uid(name); // одно имя на группу, уникальное на странице

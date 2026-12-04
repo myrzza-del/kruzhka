@@ -17,7 +17,7 @@ function child(extra = {}) {
 function payment(childId, extra = {}) {
   return {
     id: ids(), title: 'Питание', childId, category: 'school_meals', amount: 10050, dueDate: '2026-12-05',
-    paidDate: null, institutionId: null, cabinetUrl: null, note: '', remind: true, clubId: null, clubMonth: null,
+    paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null, clubMonth: null,
     packageLessons: null, auto: false, amountEdited: false, deletedAt: null, ...stamps, ...extra,
   };
 }
@@ -169,7 +169,7 @@ test('миграции: цепочка версий, новая версия о�
   assert.throws(() => migrate(src, { migrations: { 1: (d) => d }, target: 3 }), /Нет миграции с версии 2/);
 });
 
-test('миграция 1 → 3: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
+test('миграция 1 → 4: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
   const v1 = {
     schemaVersion: 1,
     settings: emptyState(NOW).settings,
@@ -191,17 +191,18 @@ test('миграция 1 → 3: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 3);
+  assert.equal(v2.schemaVersion, 4);
+  assert.equal(v2.payments[0].validUntil, null);
   assert.equal(v2.children[0].color, 'blue');
   assert.deepEqual(validateState(v2), []);
   assert.equal(v2.payments[0].note, '');
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 3);
+  assert.equal(SCHEMA_VERSION, 4);
 });
 
-test('миграция 2 → 3: цвета детям по порядку добавления, порядок записей не меняется', () => {
+test('миграция 2 → 4: цвета детям по порядку добавления, порядок записей не меняется', () => {
   const at = (iso) => ({ createdAt: iso, updatedAt: iso });
   const kids = [
     child({ name: 'Петя', ...at('2026-02-01T00:00:00.000Z') }),
@@ -215,14 +216,28 @@ test('миграция 2 → 3: цвета детям по порядку доб
   assert.deepEqual(validateState(v3), []);
 });
 
-test('цвет нового ребёнка — первый свободный среди детей без архива', () => {
+test('миграция 3 → 4: шесть прежних цветов → цвета радуги; срок абонемента пустой', () => {
+  const old = ['blue', 'green', 'orange', 'purple', 'raspberry', 'teal'];
+  const kids = old.map((color, i) => child({ name: `Ребёнок ${i}`, color }));
+  const pay = payment(kids[0].id);
+  delete pay.validUntil;
+  const v3 = { ...emptyState(NOW), schemaVersion: 3, children: kids, payments: [pay] };
+  const v4 = migrate(v3);
+  assert.deepEqual(v4.children.map((c) => c.color), ['blue', 'green', 'orange', 'violet', 'red', 'lightblue']);
+  assert.equal(v4.payments[0].validUntil, null);
+  assert.deepEqual(validateState(v4), []);
+});
+
+test('решение 92: семь цветов радуги; цвет нового ребёнка — первый свободный (красный и жёлтый — последними)', () => {
+  assert.deepEqual(CHILD_COLORS, ['red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'violet']);
   assert.equal(nextChildColor([]), 'blue');
   assert.equal(nextChildColor([{ color: 'blue' }, { color: 'orange' }]), 'green');
   assert.equal(nextChildColor([{ color: 'blue', archivedAt: NOW }]), 'blue', 'цвет архивного свободен');
-  const six = CHILD_COLORS.map((color) => ({ color }));
-  assert.equal(nextChildColor(six), 'blue', 'все заняты — по кругу');
-  assert.equal(nextChildColor([...six, { color: 'blue' }]), 'green');
-  assert.ok(validateRecord('children', child({ color: 'red' })).some((e) => e.includes('color')), 'чужой цвет не принимается');
+  assert.equal(nextChildColor(['blue', 'green', 'orange', 'violet', 'lightblue'].map((color) => ({ color }))), 'red');
+  const seven = CHILD_COLORS.map((color) => ({ color }));
+  assert.equal(nextChildColor(seven), 'blue', 'все заняты — по кругу');
+  assert.equal(nextChildColor([...seven, { color: 'blue' }]), 'green');
+  assert.ok(validateRecord('children', child({ color: 'pink' })).some((e) => e.includes('color')), 'чужой цвет не принимается');
 });
 
 test('комментарий «Как оплатить» до 200 символов; «Был» всегда списан', () => {

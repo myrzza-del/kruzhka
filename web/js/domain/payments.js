@@ -91,3 +91,17 @@ export function monthSummary(list, today) {
   const total = paid + left;
   return { paid, left, progress: total === 0 ? 1 : paid / total };
 }
+
+/**
+ * Оплачено в прошлом месяце по детям (решение 94): оплаты с датой оплаты в том месяце.
+ * Дети без оплат не попадают; порядок — по сумме, от большей.
+ * @returns {{ month: string, total: number, byChild: { childId: string, sum: number }[] }}
+ */
+export function lastMonthSpending(list, today) {
+  const month = addMonths(monthOf(today), -1);
+  const paid = list.filter((p) => p.paidDate !== null && monthOf(p.paidDate) === month);
+  const sums = new Map();
+  for (const p of paid) sums.set(p.childId, sumMoney([sums.get(p.childId) ?? 0, p.amount]));
+  const byChild = [...sums].map(([childId, sum]) => ({ childId, sum })).sort((a, b) => b.sum - a.sum);
+  return { month, total: sumMoney(paid.map((p) => p.amount)), byChild };
+}

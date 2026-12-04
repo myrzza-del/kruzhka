@@ -3,7 +3,7 @@
 
 import { formatMoney } from '../core/money.js';
 import { reportError } from '../core/errors.js';
-import { cancelPaid, deletePayment, markPaid } from '../domain/actions.js';
+import { cancelPaid, deletePayment, isLockedClubPayment, markPaid } from '../domain/actions.js';
 import { CATEGORY_LABELS, formatDay, formatDayYear, STATUS_LABELS } from '../domain/labels.js';
 import { countdown, paymentStatus } from '../domain/payments.js';
 import { h } from '../ui/dom.js';
@@ -107,7 +107,7 @@ export function openPaymentDetails(ctx, paymentId) {
             click: async () => {
               const current = ctx.store.get('payments', p.id);
               // Правила удаления проверяет deletePayment; подтверждение — только когда удалить можно.
-              if (current.paidDate === null && !current.auto) {
+              if (current.paidDate === null && !isLockedClubPayment(current, ctx.store.all('clubs'))) {
                 const ok = await confirmDialog({ title: 'Удалить платёж?', text: `${current.title} · ${formatMoney(current.amount)}`, okText: 'Удалить', danger: true });
                 if (!ok) return;
               }

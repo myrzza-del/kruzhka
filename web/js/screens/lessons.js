@@ -134,6 +134,13 @@ function dayLessons(ctx, date, today) {
   }));
 }
 
+/** «абонемент до 19 декабря · осталось 15 дней» — две строки на узком экране; текст строки не меняется. */
+function balanceParts(text) {
+  const [first, ...rest] = text.split(' · ');
+  if (rest.length === 0) return text;
+  return [h('span', { class: 'balance__part' }, first, h('span', { class: 'balance__sep', text: ' · ' })), h('span', { class: 'balance__part', text: rest.join(' · ') })];
+}
+
 function clubCard(ctx, club, today) {
   const child = ctx.store.get('children', club.childId);
   const b = clubBalance(club, data(ctx), today);
@@ -142,7 +149,7 @@ function clubCard(ctx, club, today) {
       h('span', { class: 'row__main' },
         h('span', { class: 'row__title', text: club.title }),
         h('span', { class: 'row__meta' }, childDot(child), [child?.name, scheduleText(club.schedule)].filter(Boolean).join(' · '))),
-      h('span', { class: ['row__balance', b.type === 'package' && !b.paid ? 'is-unpaid' : null], 'data-role': 'balance', text: balanceText(b) })));
+      h('span', { class: ['row__balance', !b.paid || b.expired ? 'is-unpaid' : null], 'data-role': 'balance' }, balanceParts(balanceText(b)))));
 }
 
 export function renderLessons(ctx) {
