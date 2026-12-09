@@ -4,4 +4,7 @@
     <string name="title_activity_main">Кружка</string>
     <string name="package_name">ru.kruzhka.app</string>
     <string name="custom_url_scheme">ru.kruzhka.app</string>
+    <string name="widget_label">Занятия на сегодня</string>
+    <string name="widget_description">Занятия на сегодня: все дети или один ребёнок</string>
+    <string name="widget_open_app">Откройте Кружку, чтобы показать занятия</string>
 </resources>

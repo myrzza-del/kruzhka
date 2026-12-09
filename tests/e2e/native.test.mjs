@@ -239,7 +239,7 @@ test('К1: на стенде, как на телефоне, registerPlugin не�
   const { context, page, log } = await openNative({ onboarded: false });
   try {
     assert.equal(await page.evaluate(() => typeof window.Capacitor.registerPlugin), 'undefined');
-    assert.equal(await page.evaluate(() => Object.keys(window.Capacitor.Plugins).sort().join(',')), 'App,AppLauncher,Filesystem,LocalNotifications,Preferences,Share');
+    assert.equal(await page.evaluate(() => Object.keys(window.Capacitor.Plugins).sort().join(',')), 'App,AppLauncher,Filesystem,KruzhkaWidget,LocalNotifications,Preferences,Share');
     assert.equal(plain(await page.locator('.welcome__title').textContent()), 'Кружка');
     assert.deepEqual(log.errors, []);
   } finally {
@@ -328,6 +328,39 @@ test('В5: сверху — отступ под строку состояния;
     assert.match(css, /\.welcome \{[^}]*padding-top: calc\(48px \+ env\(safe-area-inset-top\)\)/);
     await page.getByRole('button', { name: 'Ещё', exact: true }).click();
     assert.equal(await page.locator('[data-role=restore-input]').getAttribute('accept'), null);
+  } finally {
+    await context.close();
+  }
+});
+
+test('решение 108: виджет получает занятия через свой плагин KruzhkaWidget — при изменениях, без повторов', async () => {
+  const { context, page, log } = await openNative({ time: '2026-12-09T07:00:00Z' });
+  try {
+    await page.evaluate(async () => {
+      const { getStore, getBackground } = await import('./js/data/index.js');
+      const { createClub } = await import('./js/domain/actions.js');
+      const s = getStore();
+      const c = await s.transact((tx) => tx.create('children', { name: '<b>Маша</b>', kind: 'school', color: 'blue' }));
+      await s.transact((tx) => createClub(tx, { childId: c.id, title: 'Шахматы', payType: 'month', price: 400000, payDay: 5, startDate: '2026-11-02', room: '12', schedule: [{ weekday: 3, time: '17:00' }] }, '2026-12-09'));
+      await getBackground().idle();
+    });
+    const sent = await calls(page, 'update');
+    assert.ok(sent.length >= 1);
+    assert.ok(sent.every((c) => c.plugin === 'KruzhkaWidget'));
+    const data = JSON.parse(sent.at(-1).arg.data);
+    assert.equal(data.from, '2026-12-09');
+    assert.deepEqual(data.children.map((c) => c.name), ['<b>Маша</b>']);
+    assert.deepEqual(data.days['2026-12-09'].map((l) => `${l.time} ${l.title} ${l.room}`), ['17:00 Шахматы 12']);
+    const before = sent.length;
+    await page.evaluate(async () => {
+      window.__native.emit('resume');
+      const { getBackground } = await import('./js/data/index.js');
+      await new Promise((r) => setTimeout(r, 50));
+      await getBackground().idle();
+    });
+    assert.equal((await calls(page, 'update')).length, before, 'те же данные повторно не передаются');
+    assert.deepEqual(log.errors, []);
+    assert.deepEqual(log.external, []);
   } finally {
     await context.close();
   }

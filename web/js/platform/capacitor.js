@@ -81,6 +81,9 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
   const Filesystem = plugin('Filesystem');
   const AppLauncher = plugin('AppLauncher');
   const exact = exactAllowed(userAgent);
+  // Свой плагин оболочки (MainActivity): передаёт занятия виджету. В старой оболочке
+  // его может не быть — тогда виджета нет и передавать нечего.
+  const Widget = cap?.Plugins?.KruzhkaWidget ?? null;
 
   let channelReady = null;
   const ensureChannel = () => {
@@ -197,6 +200,9 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
     clearSharedFiles() {
       return clearBackupFiles();
     },
+
+    /** Виджет «Занятия на сегодня» (решение 108); null, если оболочка его не знает. */
+    widget: Widget ? { update: (data) => Widget.update({ data }) } : null,
 
     exitApp() {
       return App.exitApp();

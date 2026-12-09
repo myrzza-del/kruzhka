@@ -39,6 +39,13 @@ export async function pluginMethods() {
     const all = [...methods, ...BASE_METHODS];
     result[name] = [...new Set(all)].filter((m) => m !== 'addListener' && m !== 'removeListener').sort();
   }
+  // Свой плагин оболочки (решение 108: виджет) — по исходникам android/app.
+  for (const text of await sources(join(ROOT, 'android/app/src/main/java'))) {
+    const name = /@CapacitorPlugin\(\s*name\s*=\s*"(\w+)"/.exec(text)?.[1];
+    if (!name) continue;
+    const methods = [...text.matchAll(/@PluginMethod(?:\([^)]*\))?\s+(?:(?:public)\s+)*void\s+(\w+)\s*\(/g)].map((m) => m[1]);
+    result[name] = [...new Set([...methods, ...BASE_METHODS])].sort();
+  }
   return result;
 }
 
@@ -99,6 +106,7 @@ export function installFakeAndroid({ permission = 'prompt', openCompleted = true
       deleteFile: () => ({}),
     },
     AppLauncher: { openUrl: () => ({ completed: openCompleted }) },
+    KruzhkaWidget: { update: () => ({}) },
   };
   window.androidBridge = {
     postMessage(json) {

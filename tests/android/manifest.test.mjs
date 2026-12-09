@@ -114,3 +114,13 @@ test('ContextCompat.registerReceiver вызывает только плагин 
     await rm(tmp, { recursive: true, force: true });
   }
 });
+
+test('решение 108: виджет «Занятия на сегодня» — закрытый приёмник с описанием виджета', () => {
+  const w = components().find((c) => c.name === 'ru.kruzhka.app.LessonsWidget');
+  assert.ok(w, 'приёмник виджета есть');
+  assert.equal(w.kind, 'receiver');
+  assert.equal(isTrue(w.exported), false, 'наружу не открыт');
+  assert.equal(w.intentFilter, true);
+  assert.match(tree, /android\.appwidget\.action\.APPWIDGET_UPDATE/);
+  assert.match(tree, /android\.appwidget\.provider/);
+});

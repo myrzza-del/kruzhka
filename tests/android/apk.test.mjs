@@ -124,3 +124,21 @@ test('иконки в APK: адаптивная с монохромным сло
   assert.match(badging, new RegExp(`^application: label='Кружка' icon='${res['mipmap/ic_launcher'][0].replace('.', '\\.')}'`, 'm'));
   assert.equal(res['drawable/splash'].length, 1, 'заставка — одна векторная, без PNG Capacitor');
 });
+
+test('решение 108: виджет в APK — разметка, описание, свой плагин KruzhkaWidget в коде оболочки', async () => {
+  const res = resourceFiles();
+  for (const name of ['layout/widget_lessons', 'xml/widget_lessons_info', 'drawable/widget_bg']) assert.ok(res[name]?.length, `ресурс ${name}`);
+  const info = run(AAPT2, ['dump', 'xmltree', '--file', res['xml/widget_lessons_info'][0], APK]);
+  assert.match(info, /updatePeriodMillis\([^)]*\)=1800000/);
+  const strings = run(AAPT2, ['dump', 'strings', APK]);
+  assert.match(strings, /Занятия на сегодня/);
+  const dir = await mkdtemp(join(tmpdir(), 'kruzhka-dex-'));
+  try {
+    run('unzip', ['-q', '-o', APK, 'classes*.dex', '-d', dir]);
+    const dex = (await Promise.all((await readdir(dir)).map((f) => readFile(join(dir, f), 'latin1')))).join('');
+    for (const cls of ['Lru/kruzhka/app/WidgetPlugin;', 'Lru/kruzhka/app/LessonsWidget;', 'Lru/kruzhka/app/WidgetModel;']) assert.ok(dex.includes(cls), cls);
+    assert.ok(dex.includes('KruzhkaWidget'), 'имя плагина');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

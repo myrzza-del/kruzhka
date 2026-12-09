@@ -32,6 +32,20 @@
              в RuStore; убран, чтобы наружу был открыт только экран запуска (решение 66). -->
         <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:node="remove" />
 
+        <!-- Виджет «Занятия на сегодня» (решение 108). Закрыт: системе экспорт не нужен,
+             нажатия приходят явными PendingIntent самого приложения. -->
+        <receiver
+            android:name=".LessonsWidget"
+            android:label="@string/widget_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lessons_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

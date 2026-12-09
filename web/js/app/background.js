@@ -5,6 +5,7 @@ import { toLocalDateTime, today } from '../core/dates.js';
 import { reportError } from '../core/errors.js';
 import { ensureAllClubPayments } from '../domain/actions.js';
 import { liveTaskIds, planTasks, syncTasks } from '../domain/reminders.js';
+import { widgetSnapshot } from '../domain/widget.js';
 
 /** Служебное состояние напоминаний (не данные пользователя, не входит в копию). */
 export const REMINDERS_STATE_KEY = 'reminders';
@@ -76,6 +77,17 @@ export function createBackground({
 
   const syncReminders = () => enqueue(() => sync());
 
+  // Виджет (решение 108): передаём занятия, только если они изменились.
+  let lastWidget = null;
+  const syncWidget = () => enqueue(async () => {
+    if (!platform.widget) return;
+    const data = { children: store.all('children'), clubs: store.all('clubs'), attendance: store.all('attendance') };
+    const json = JSON.stringify(widgetSnapshot(data, today(clock())));
+    if (json === lastWidget) return;
+    await platform.widget.update(json);
+    lastWidget = json;
+  });
+
   const ensurePayments = () => enqueue(async () => {
     await store.transact((tx) => ensureAllClubPayments(tx, today(clock())));
   });
@@ -89,6 +101,7 @@ export function createBackground({
      */
     refresh() {
       ensurePayments();
+      syncWidget();
       return enqueue(async () => {
         const missed = await sync({ force: true });
         if (missed.length === 0) return;
@@ -98,11 +111,12 @@ export function createBackground({
       });
     },
     syncReminders,
+    syncWidget,
     /** Последнее известное состояние разрешения: 'granted' | 'denied' | 'prompt'. */
     permission: () => permission,
     /** Подписка на изменения данных. */
     start() {
-      store.subscribe(() => { syncReminders(); });
+      store.subscribe(() => { syncReminders(); syncWidget(); });
       platform.onResume(() => { this.refresh(); });
       return this.refresh();
     },
