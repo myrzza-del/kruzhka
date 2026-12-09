@@ -9,6 +9,7 @@ import { countdown, monthSummary, nearestPayment, soonAndOverdue } from '../doma
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { attendanceControls } from './attendance.js';
+import { lessonMeta } from './lessons.js';
 import { childDot, childTone } from './childColor.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
@@ -58,16 +59,16 @@ function reminderStrip(ctx, p) {
 }
 
 function lessonRow(ctx, lesson, today) {
-  const { club, time, status, charged } = lesson;
+  const { club, time, status, movedTo } = lesson;
   const child = ctx.store.get('children', club.childId);
   const due = needsMark(lesson, today, today, toLocalDateTime(ctx.now()).slice(11));
-  return h('li', { class: ['row', 'row--lesson', ...childTone(child), due ? 'is-due' : null], 'data-club': club.id },
+  return h('li', { class: ['row', 'row--lesson', ...childTone(child), due ? 'is-due' : null, status === 'cancelled' || movedTo ? 'is-off' : null], 'data-club': club.id },
     h('p', { class: 'row__time', text: time }),
     h('div', { class: 'row__main' },
       h('p', { class: 'row__title', text: club.title }),
-      h('p', { class: 'row__meta' }, childDot(child), child?.name ?? '')),
+      h('p', { class: 'row__meta' }, childDot(child), lessonMeta(child, club))),
     due ? h('p', { class: 'row__due', 'data-role': 'needs-mark', text: 'Занятие прошло — отметьте посещение' }) : null,
-    attendanceControls(ctx, { club, date: today, status, charged, keyPrefix: `att-${club.id}` }),
+    attendanceControls(ctx, { ...lesson, date: today, today, keyPrefix: `att-${club.id}` }),
   );
 }
 

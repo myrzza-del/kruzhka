@@ -479,3 +479,9 @@ details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
 .pay-group .later { margin-top: 8px; }
 .pay-group > .list:empty { display: none; }
 .pay-group__older { margin-top: 8px; }
+
+/* Решения 103, 104: отменённое и перенесённое занятие, кнопка «Перенести». */
+.row--lesson.is-off .row__time, .row--lesson.is-off .row__title { color: var(--muted); text-decoration: line-through; }
+.row--lesson .row__buttons + .row__buttons { margin-top: -4px; }
+.row__move { min-height: 44px; font-size: 0.9375rem; }
+.row--lesson .row__buttons .btn--toggle { flex: 1 1 0; min-width: 0; padding: 0 4px; white-space: nowrap; font-size: 0.9375rem; }

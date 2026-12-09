@@ -169,18 +169,86 @@ describe('неделя и отметки', () => {
     });
   });
 
-  test('будущие дни отмечать нельзя', async () => {
+  test('будущие дни: «Был» и «Не был» нельзя, «Отменено» заранее можно (решение 103); перенос одного занятия (решение 104)', async () => {
     await withApp({}, async (app) => {
       const { page } = app;
       await addChild(page);
       await openLessons(page);
       await createClubViaForm(page, { title: 'Шахматы', price: '4000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
       await goToDay(page, '2026-12-01');
-      assert.equal(await page.locator('[data-role=day-lessons] .row__title').textContent(), 'Шахматы');
-      assert.equal(await page.locator('[data-role=day-lessons] button').count(), 0);
-      assert.equal(await page.getByText('Отметить можно в день занятия').count(), 1);
+      const day = page.locator('[data-role=day-lessons]');
+      assert.equal(await day.locator('.row__title').textContent(), 'Шахматы');
+      assert.equal(await mark(page, 'Шахматы', 'Был').count(), 0);
+      assert.equal(await mark(page, 'Шахматы', 'Не был').count(), 0);
+      assert.equal(await page.getByText('Отметить «Был» или «Не был» можно в день занятия').count(), 1);
+      await mark(page, 'Шахматы', 'Отменено').click();
+      assert.equal(await mark(page, 'Шахматы', 'Отменено').getAttribute('aria-pressed'), 'true');
+      assert.equal(await text(day.locator('[data-role=cancelled-note]')), 'Занятие отменено — не считается ни пропуском, ни посещением');
+      assert.equal(await day.getByRole('button', { name: 'Перенести: Шахматы' }).count(), 0, 'отменённое не переносится');
+      await mark(page, 'Шахматы', 'Отменено').click();
+      assert.equal(await mark(page, 'Шахматы', 'Отменено').getAttribute('aria-pressed'), 'false');
+
+      // Перенос вторника 1 декабря на среду 2 декабря, 19:00.
+      await day.getByRole('button', { name: 'Перенести: Шахматы' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Перенести занятие' });
+      assert.equal(await text(sheet.locator('[data-role=move-from]')), 'Шахматы · по графику 1 декабря (вт), 17:00');
+      await sheet.getByLabel('Дата').fill('2026-12-03');
+      await sheet.getByRole('button', { name: 'Перенести' }).click();
+      assert.equal(await text(page.locator('.toast')), 'В этот день у кружка уже есть занятие');
+      await sheet.getByLabel('Дата').fill('2026-12-02');
+      await sheet.getByLabel('Время').fill('19:00');
+      await sheet.getByRole('button', { name: 'Перенести' }).click();
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      assert.equal(await text(day.locator('[data-role=moved-to]')), 'Перенесено на 2 декабря (ср), 19:00');
+      assert.equal(await page.locator('.week__day[data-date="2026-12-01"]').evaluate((el) => el.classList.contains('has-lesson')), false);
+      assert.equal(await page.locator('.week__day[data-date="2026-12-02"]').evaluate((el) => el.classList.contains('has-lesson')), true);
+      await goToDay(page, '2026-12-02');
+      assert.equal(await text(day.locator('.row__time')), '19:00');
+      assert.equal(await text(day.locator('[data-role=moved-from]')), 'Перенесено с 1 декабря');
+      await goToDay(page, '2026-12-08');
+      assert.equal(await text(day.locator('.row__time')), '17:00', 'следующий вторник по графику');
+      // Вернуть по графику.
+      await goToDay(page, '2026-12-02');
+      await day.getByRole('button', { name: 'Перенести: Шахматы' }).click();
+      await page.getByRole('dialog', { name: 'Перенести занятие' }).getByRole('button', { name: 'Вернуть по графику' }).click();
+      assert.equal(await text(page.locator('.toast')), 'Занятие по графику');
+      assert.equal(await text(page.locator('[data-role=day-lessons], .card.empty__text').first()), 'В этот день занятий нет');
       await goToDay(page, '2026-11-26');
       assert.equal(await mark(page, 'Шахматы', 'Был').count(), 1, 'сегодня — можно');
+      await assertClean(app);
+    });
+  });
+
+  test('преподаватель, место, кабинет (решение 103): в форме, в окне кружка, кабинет — в строке занятия', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await page.getByRole('button', { name: '+ Кружок' }).click();
+      const form = page.locator('dialog[open]');
+      await form.getByLabel('Название').fill('Шахматы');
+      await form.getByLabel('Цена, ₽').fill('4000');
+      await form.getByLabel('День оплаты').fill('5');
+      await form.getByLabel('Дата начала').fill('2026-11-03');
+      await form.getByLabel('Четверг', { exact: true }).check();
+      await form.getByLabel('Время, четверг').fill('17:00');
+      await form.getByLabel('Кабинет').fill('1'.repeat(21));
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      assert.equal(await text(form.locator('.field__error:not([hidden])')), 'Не длиннее 20 символов');
+      await form.getByLabel('Преподаватель').fill(XSS);
+      await form.getByLabel('Место').fill('ул. Ленина, 5');
+      await form.getByLabel('Кабинет').fill('12');
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      assert.equal(await text(page.locator('[data-role=day-lessons] .row__meta')), 'Маша · каб. 12');
+      await page.locator('[data-role=clubs] .row').first().click();
+      const details = page.locator('dialog[open] .details__list');
+      const value = async (label) => text(details.locator('.details__row', { has: page.getByText(label, { exact: true }) }).locator('dd'));
+      assert.equal(await value('Преподаватель'), XSS, 'показано как текст');
+      assert.equal(await value('Место'), 'ул. Ленина, 5');
+      assert.equal(await value('Кабинет'), '12');
+      await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
+      assert.equal(await page.locator('dialog[open]').getByLabel('Кабинет').inputValue(), '12');
       await assertClean(app);
     });
   });

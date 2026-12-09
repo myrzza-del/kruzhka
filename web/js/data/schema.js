@@ -14,7 +14,8 @@ import { safeHttpUrl } from '../core/url.js';
 // Версия 4: цвета радуги (решение 92), срок абонемента у оплаты (решение 91).
 // Версия 5: дата смены типа оплаты кружка (решение 97).
 // Версия 6: месяцы, платежи за которые удалены вручную, — кружок их не создаёт заново (решение 101).
-export const SCHEMA_VERSION = 6;
+// Версия 7: преподаватель, место, кабинет; переносы занятий; отметка «Отменено» (решения 103, 104).
+export const SCHEMA_VERSION = 7;
 // Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
 /** Семь цветов радуги — порядок выбора в форме ребёнка. */
@@ -36,7 +37,7 @@ export const CATEGORIES = ['school_meals', 'school_fee', 'one_time', 'club', 'ki
 export const CHILD_KINDS = ['school', 'kindergarten'];
 export const INSTITUTION_TYPES = ['school', 'kindergarten', 'club', 'other'];
 export const PAY_TYPES = ['month', 'package', 'postpay'];
-export const ATTENDANCE = ['present', 'absent'];
+export const ATTENDANCE = ['present', 'absent', 'cancelled'];
 export const REMINDER_OFFSETS = [3, 1, 0];
 export const MAX_URL_LENGTH = 2000;
 export const COLLECTIONS = ['children', 'institutions', 'payments', 'clubs', 'attendance'];
@@ -90,6 +91,20 @@ const v = {
   months: () => (x) => {
     if (!Array.isArray(x) || x.length > 1200) return 'список месяцев';
     if (!x.every(isMonthString) || new Set(x).size !== x.length) return 'месяцы ГГГГ-ММ без повторов';
+    return null;
+  },
+  // Переносы занятий (решение 104): [{ date — по графику, toDate — куда, time }], дата по графику не повторяется.
+  moves: () => (x) => {
+    if (!Array.isArray(x) || x.length > 1000) return 'список переносов';
+    const from = new Set();
+    const to = new Set();
+    for (const m of x) {
+      if (!m || typeof m !== 'object' || Array.isArray(m) || Object.keys(m).sort().join(',') !== 'date,time,toDate') return 'неверный перенос';
+      if (!isDateString(m.date) || !isDateString(m.toDate) || !isTimeString(m.time)) return 'перенос: даты ГГГГ-ММ-ДД и время ЧЧ:ММ';
+      if (from.has(m.date) || to.has(m.toDate)) return 'два переноса на одну дату';
+      from.add(m.date);
+      to.add(m.toDate);
+    }
     return null;
   },
   offsets: () => (x) => {
@@ -155,6 +170,10 @@ export const FIELDS = {
     schedule: v.schedule(),
     payTypeSince: v.dateOrNull(),
     skippedMonths: v.months(),
+    teacher: v.text(0, 60),
+    place: v.text(0, 100),
+    room: v.text(0, 20),
+    moves: v.moves(),
     archivedAt: v.tsOrNull(),
     ...stamps,
   },
@@ -187,7 +206,10 @@ export const DEFAULTS = {
     paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null,
     clubMonth: null, packageLessons: null, auto: false, amountEdited: false, deletedAt: null,
   },
-  clubs: { institutionId: null, payDay: null, packageSize: null, payTypeSince: null, skippedMonths: [], archivedAt: null },
+  clubs: {
+    institutionId: null, payDay: null, packageSize: null, payTypeSince: null, skippedMonths: [],
+    teacher: '', place: '', room: '', moves: [], archivedAt: null,
+  },
   attendance: { charged: true },
 };
 
@@ -256,6 +278,9 @@ export function validateRecord(collection, rec) {
   }
   if (collection === 'attendance' && rec.status === 'present' && rec.charged !== true) {
     errors.push(`${where}: «Был» всегда списывает занятие`);
+  }
+  if (collection === 'attendance' && rec.status === 'cancelled' && rec.charged !== false) {
+    errors.push(`${where}: отменённое занятие не списывается`);
   }
   if (collection === 'payments') {
     if (rec.clubMonth !== null && rec.clubId === null) errors.push(`${where}: месяц кружка без кружка`);
@@ -370,6 +395,8 @@ export const MIGRATIONS = {
   4: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, payTypeSince: null })) : d.clubs }),
   // 5 → 6: вручную удалённых платежей кружка ещё не было.
   5: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, skippedMonths: [] })) : d.clubs }),
+  // 6 → 7: новые поля кружка пустые, переносов нет.
+  6: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, teacher: '', place: '', room: '', moves: [] })) : d.clubs }),
 };
 
 /**

@@ -6,7 +6,7 @@ import { formatMoney } from '../core/money.js';
 import { addPackage, archiveClub, previewArchiveClub } from '../domain/actions.js';
 import { attendanceControls } from './attendance.js';
 import { childDot, childTone } from './childColor.js';
-import { balanceText, canMark, clubBalance, isActive, lessonsOn, needsMark, weekDates } from '../domain/clubs.js';
+import { balanceText, clubBalance, isActive, lessonsOn, needsMark, weekDates } from '../domain/clubs.js';
 import { formatDay, formatDayYear, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
 import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
 import { h } from '../ui/dom.js';
@@ -34,6 +34,11 @@ export function scheduleText(schedule) {
   const times = new Set(sorted.map((s) => s.time));
   if (times.size === 1) return `${sorted.map((s) => WEEKDAY_SHORT[s.weekday - 1]).join(', ')} · ${sorted[0].time}`;
   return sorted.map((s) => `${WEEKDAY_SHORT[s.weekday - 1]} ${s.time}`).join(', ');
+}
+
+/** «Маша · каб. 12» — кабинет в строке занятия (решение 103). */
+export function lessonMeta(child, club) {
+  return [child?.name, club.room ? `каб. ${club.room}` : null].filter(Boolean).join(' · ');
 }
 
 function data(ctx) {
@@ -72,6 +77,9 @@ export function openClubDetails(ctx, clubId) {
         row('В пакете', club.packageSize ? `${club.packageSize} ${plural(club.packageSize, ['занятие', 'занятия', 'занятий'])}` : null),
         row('Начало', formatDayYear(club.startDate)),
         row('Учреждение', institution?.name),
+        row('Преподаватель', club.teacher),
+        row('Место', club.place),
+        row('Кабинет', club.room),
       ),
       h('div', { class: 'sheet__actions' },
         club.payType === 'package' && isActive(club)
@@ -88,7 +96,7 @@ function weekStrip(ctx, today, rerender) {
   const clubs = ctx.store.all('clubs');
   const attendance = ctx.store.all('attendance');
   const nowTime = toLocalDateTime(ctx.now()).slice(11);
-  const hasLesson = (date) => lessonsOn(date, { clubs, attendance: [] }).length > 0;
+  const hasLesson = (date) => lessonsOn(date, { clubs, attendance: [] }).some((l) => !l.movedTo);
   const unmarked = (date) => lessonsOn(date, { clubs, attendance }).some((l) => needsMark(l, date, today, nowTime));
   const shift = (n) => {
     view.monday = addDays(view.monday, n * 7);
@@ -118,19 +126,16 @@ function weekStrip(ctx, today, rerender) {
 function dayLessons(ctx, date, today) {
   const lessons = lessonsOn(date, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance') });
   if (lessons.length === 0) return h('p', { class: 'card empty__text', text: 'В этот день занятий нет' });
-  const markable = canMark(date, today);
   const nowTime = toLocalDateTime(ctx.now()).slice(11);
   return h('ul', { class: 'list', 'data-role': 'day-lessons' }, lessons.map((lesson) => {
-    const { club, time, status, charged } = lesson;
+    const { club, time, status, movedTo } = lesson;
     const child = ctx.store.get('children', club.childId);
     const due = needsMark(lesson, date, today, nowTime);
-    return h('li', { class: ['row', 'row--lesson', ...childTone(child), due ? 'is-due' : null], 'data-club': club.id },
+    return h('li', { class: ['row', 'row--lesson', ...childTone(child), due ? 'is-due' : null, status === 'cancelled' || movedTo ? 'is-off' : null], 'data-club': club.id },
       h('p', { class: 'row__time', text: time }),
-      h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta' }, childDot(child), child?.name ?? '')),
+      h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta' }, childDot(child), lessonMeta(child, club))),
       due ? h('p', { class: 'row__due', 'data-role': 'needs-mark', text: 'Занятие прошло — отметьте посещение' }) : null,
-      markable
-        ? attendanceControls(ctx, { club, date, status, charged, keyPrefix: `att-${club.id}-${date}` })
-        : h('p', { class: 'row__note', text: 'Отметить можно в день занятия' }));
+      attendanceControls(ctx, { ...lesson, date, today, keyPrefix: `att-${club.id}-${date}` }));
   }));
 }
 

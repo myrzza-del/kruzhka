@@ -6,11 +6,28 @@ import { formatDay, inMonth, monthName } from './labels.js';
 
 export const isActive = (rec) => rec.archivedAt === null;
 
-/** Время занятия кружка в этот день или null, если занятия нет. */
-export function lessonTime(club, date) {
+/** Время занятия по графику (без переносов) или null. */
+export function scheduledTime(club, date) {
   if (date < club.startDate) return null;
   const day = weekday(date);
   return club.schedule.find((s) => s.weekday === day)?.time ?? null;
+}
+
+/**
+ * Время занятия кружка в этот день с учётом переносов (решение 104) или null, если занятия нет.
+ * Перенесённое занятие идёт в новый день и время; в день по графику его нет.
+ */
+export function lessonTime(club, date) {
+  const moves = club.moves ?? [];
+  const into = moves.find((m) => m.toDate === date);
+  if (into) return into.time;
+  if (moves.some((m) => m.date === date)) return null;
+  return scheduledTime(club, date);
+}
+
+/** Перенос, по которому занятие оказалось в этот день, или null. */
+export function moveInto(club, date) {
+  return (club.moves ?? []).find((m) => m.toDate === date) ?? null;
 }
 
 /** Даты занятий по графику в месяце, не раньше даты начала. */
@@ -115,22 +132,30 @@ export function canMark(date, today) {
 
 /** Занятия дня по времени: [{ club, time, status }] для активных кружков. */
 export function lessonsOn(date, { clubs, attendance }) {
-  return clubs.filter(isActive)
-    .map((club) => ({ club, time: lessonTime(club, date) }))
-    .filter((x) => x.time !== null)
-    .map((x) => {
-      const mark = attendanceOn(attendance, x.club.id, date);
-      return { ...x, status: mark?.status ?? null, charged: mark?.charged ?? null };
-    })
-    .sort((a, b) => a.time.localeCompare(b.time) || a.club.title.localeCompare(b.club.title, 'ru'));
+  const out = [];
+  for (const club of clubs.filter(isActive)) {
+    const time = lessonTime(club, date);
+    if (time !== null) {
+      const mark = attendanceOn(attendance, club.id, date);
+      const move = moveInto(club, date);
+      // movedFrom — дата по графику, если занятие перенесли с другого дня или на другое время.
+      out.push({ club, time, status: mark?.status ?? null, charged: mark?.charged ?? null, movedFrom: move ? move.date : null });
+      continue;
+    }
+    // Занятие этого дня перенесено: строка-подсказка «перенесено на …» без отметок.
+    const away = (club.moves ?? []).find((m) => m.date === date && m.toDate !== date);
+    const was = scheduledTime(club, date);
+    if (away && was !== null) out.push({ club, time: was, status: null, charged: null, movedTo: { date: away.toDate, time: away.time } });
+  }
+  return out.sort((a, b) => a.time.localeCompare(b.time) || a.club.title.localeCompare(b.club.title, 'ru'));
 }
 
 /**
  * Занятие прошло, а посещение не отмечено (решение 86): день раньше сегодня
  * или сегодня, и время начала уже наступило. nowTime — «ЧЧ:ММ».
  */
-export function needsMark({ time, status }, date, today, nowTime) {
-  if (status !== null) return false;
+export function needsMark({ time, status, movedTo }, date, today, nowTime) {
+  if (status !== null || movedTo) return false;
   return date < today || (date === today && time <= nowTime);
 }
 

@@ -4,7 +4,7 @@
 import { addMonths, dateInMonth, monthOf } from '../core/dates.js';
 import { sumMoney } from '../core/money.js';
 import { isUnpaid } from './payments.js';
-import { abonementPeriods, attendanceOn } from './clubs.js';
+import { abonementPeriods, attendanceOn, lessonTime, scheduledTime } from './clubs.js';
 
 export class DomainError extends Error {
   constructor(message) {
@@ -310,16 +310,52 @@ export function archiveChild(tx, childId, nowIso) {
  */
 export function toggleAttendance(tx, clubId, date, status, today, { charged = true } = {}) {
   const club = findOrFail(tx, 'clubs', clubId);
-  if (date > today) throw new DomainError('Будущие занятия отмечать нельзя');
+  // «Отменено» можно поставить заранее — это и есть «пропустить занятие» (решение 103).
+  if (date > today && status !== 'cancelled') throw new DomainError('Будущие занятия отмечать нельзя');
   if (date < club.startDate) throw new DomainError('Кружок ещё не начался');
+  if (status === 'cancelled' && lessonTime(club, date) === null) throw new DomainError('В этот день занятия нет');
   const current = attendanceOn(tx.all('attendance'), clubId, date);
   if (current && current.status === status) {
     tx.remove('attendance', current.id);
     return null;
   }
-  // «Был» всегда списывает занятие; у «Не был» — как выбрал родитель (решение 82).
-  const fields = { status, charged: status === 'present' ? true : charged };
+  // «Был» всегда списывает занятие; у «Не был» — как выбрал родитель (решение 82);
+  // «Отменено» не списывается и не считается ни пропуском, ни посещением (решение 103).
+  const fields = { status, charged: status === 'present' ? true : status === 'cancelled' ? false : charged };
   if (current) tx.update('attendance', current.id, fields);
   else tx.create('attendance', { clubId, date, ...fields });
   return status;
+}
+
+/**
+ * Перенос одного занятия (решение 104): date — день по графику, toDate и time — куда.
+ * Остальной график не меняется. Перенос на тот же день — смена только времени.
+ * Отмеченное занятие сначала нужно снять с отметки.
+ */
+export function moveLesson(tx, clubId, date, toDate, time) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (scheduledTime(club, date) === null) throw new DomainError('В этот день занятия по графику нет');
+  if (toDate < club.startDate) throw new DomainError('Кружок ещё не начался');
+  const others = club.moves.filter((m) => m.date !== date);
+  const current = club.moves.find((m) => m.date === date);
+  const nowOn = current ? current.toDate : date;
+  if (attendanceOn(tx.all('attendance'), club.id, nowOn)) throw new DomainError('Сначала снимите отметку с занятия');
+  if (toDate === date && time === scheduledTime(club, date)) return resetLessonMove(tx, clubId, date);
+  if (toDate !== date) {
+    const busy = others.some((m) => m.toDate === toDate) || (scheduledTime(club, toDate) !== null && !others.some((m) => m.date === toDate));
+    if (busy) throw new DomainError('В этот день у кружка уже есть занятие');
+    if (attendanceOn(tx.all('attendance'), club.id, toDate)) throw new DomainError('В этот день у кружка уже есть отметка');
+  }
+  const moves = [...others, { date, toDate, time }].sort((a, b) => a.date.localeCompare(b.date));
+  return tx.update('clubs', club.id, { moves });
+}
+
+/** Вернуть занятие по графику (снять перенос). */
+export function resetLessonMove(tx, clubId, date) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  const current = club.moves.find((m) => m.date === date);
+  if (!current) return club;
+  if (current.toDate !== date && attendanceOn(tx.all('attendance'), club.id, current.toDate)) throw new DomainError('Сначала снимите отметку с занятия');
+  if (club.moves.some((m) => m.date !== date && m.toDate === date)) throw new DomainError('На этот день уже перенесено другое занятие кружка');
+  return tx.update('clubs', club.id, { moves: club.moves.filter((m) => m.date !== date) });
 }

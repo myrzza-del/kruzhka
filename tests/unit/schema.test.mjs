@@ -25,7 +25,7 @@ function club(childId, extra = {}) {
   return {
     id: ids(), childId, title: 'Шахматы', institutionId: null, payType: 'month', price: 400000, payDay: 5,
     packageSize: null, startDate: '2026-11-03', schedule: [{ weekday: 2, time: '17:00' }, { weekday: 4, time: '17:00' }],
-    payTypeSince: null, skippedMonths: [], archivedAt: null, ...stamps, ...extra,
+    payTypeSince: null, skippedMonths: [], teacher: '', place: '', room: '', moves: [], archivedAt: null, ...stamps, ...extra,
   };
 }
 
@@ -107,6 +107,16 @@ test('кружок: абонемент, пакет и по итогам меся
   assert.ok(validateRecord('clubs', club(c.id, { skippedMonths: ['2026-11', '2026-11'] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { skippedMonths: ['ноябрь'] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { skippedMonths: null })).length);
+  // Решения 103, 104: поля и переносы.
+  assert.deepEqual(validateRecord('clubs', club(c.id, { teacher: 'Анна Петровна', place: 'ул. Ленина, 5', room: '12' })), []);
+  assert.ok(validateRecord('clubs', club(c.id, { room: '1'.repeat(21) })).length);
+  assert.ok(validateRecord('clubs', club(c.id, { teacher: ' Анна' })).length, 'пробелы по краям');
+  const mv = (date, toDate, time = '18:00') => ({ date, toDate, time });
+  assert.deepEqual(validateRecord('clubs', club(c.id, { moves: [mv('2026-12-08', '2026-12-09'), mv('2026-12-10', '2026-12-10', '19:00')] })), []);
+  assert.ok(validateRecord('clubs', club(c.id, { moves: [mv('2026-12-08', '2026-12-09'), mv('2026-12-08', '2026-12-11')] })).length, 'день по графику повторяется');
+  assert.ok(validateRecord('clubs', club(c.id, { moves: [mv('2026-12-08', '2026-12-09'), mv('2026-12-10', '2026-12-09')] })).length, 'два переноса на один день');
+  assert.ok(validateRecord('clubs', club(c.id, { moves: [{ ...mv('2026-12-08', '2026-12-09'), note: 'x' }] })).length);
+  assert.ok(validateRecord('clubs', club(c.id, { moves: [mv('2026-12-08', '2026-12-09', '25:00')] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [{ weekday: 2, time: '17:00' }, { weekday: 2, time: '18:00' }] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [{ weekday: 8, time: '17:00' }] })).length);
@@ -179,7 +189,7 @@ test('миграции: цепочка версий, новая версия о�
   assert.throws(() => migrate(src, { migrations: { 1: (d) => d }, target: 3 }), /Нет миграции с версии 2/);
 });
 
-test('миграция 1 → 6: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
+test('миграция 1 → 7: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
   const v1 = {
     schemaVersion: 1,
     settings: emptyState(NOW).settings,
@@ -194,6 +204,7 @@ test('миграция 1 → 6: старые данные открываются
   const k = club(c.id);
   delete k.payTypeSince;
   delete k.skippedMonths;
+  for (const f of ['teacher', 'place', 'room', 'moves']) delete k[f];
   v1.clubs.push(k);
   const pay = payment(c.id);
   delete pay.note;
@@ -203,7 +214,8 @@ test('миграция 1 → 6: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 6);
+  assert.equal(v2.schemaVersion, 7);
+  assert.deepEqual([v2.clubs[0].teacher, v2.clubs[0].place, v2.clubs[0].room, v2.clubs[0].moves], ['', '', '', []]);
   assert.equal(v2.clubs[0].payTypeSince, null);
   assert.deepEqual(v2.clubs[0].skippedMonths, []);
   assert.equal(v2.payments[0].validUntil, null);
@@ -213,7 +225,7 @@ test('миграция 1 → 6: старые данные открываются
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 6);
+  assert.equal(SCHEMA_VERSION, 7);
 });
 
 test('миграция 2 → 4: цвета детям по порядку добавления, порядок записей не меняется', () => {
@@ -264,4 +276,6 @@ test('комментарий «Как оплатить» до 200 символо
   assert.deepEqual(mark('absent', false), []);
   assert.deepEqual(mark('absent', true), []);
   assert.ok(mark('present', false).length, '«Был» без списания — ошибка');
+  assert.deepEqual(mark('cancelled', false), [], 'решение 103');
+  assert.ok(mark('cancelled', true).length, '«Отменено» не списывается');
 });

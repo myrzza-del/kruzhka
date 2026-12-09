@@ -490,3 +490,58 @@ test('решение 100: смена типа обновляет привяза�
   await store.transact((tx) => ensureAllClubPayments(tx, '2027-01-01'));
   assert.deepEqual(store.all('payments').filter((p) => p.clubId === b.club.id).map((p) => p.clubMonth), [null, '2026-12']);
 });
+
+// ---------- решения 103, 104: «Отменено» и перенос занятия ----------
+
+test('решение 103: «Отменено» — и заранее; не списывается с пакета, не пропуск и не посещение, не требует отметки', async () => {
+  const { store, child } = await setup();
+  const { needsMark } = await import('../../web/js/domain/clubs.js');
+  const club = await store.transact((tx) => createClub(tx, chess(child.id, { payType: 'package', payDay: null, packageSize: 8 }), '2026-11-29'));
+  const [pkg] = store.all('payments');
+  await store.transact((tx) => markPaid(tx, pkg.id, '2026-11-03'));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-24', 'cancelled', '2026-11-29'));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-03', 'cancelled', '2026-11-29')); // будущее — можно
+  await assert.rejects(store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-03', 'present', '2026-11-29')), /Будущие/);
+  await assert.rejects(store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-02', 'cancelled', '2026-11-29')), /занятия нет/);
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-26', 'present', '2026-11-29'));
+  assert.equal(balanceText(clubBalance(club, data(store), '2026-11-29')), 'осталось 7 из 8');
+  const nov24 = lessonsOn('2026-11-24', data(store))[0];
+  assert.deepEqual([nov24.status, nov24.charged], ['cancelled', false]);
+  assert.equal(needsMark(nov24, '2026-11-24', '2026-11-29', '10:00'), false);
+  // Повторное нажатие снимает.
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-03', 'cancelled', '2026-11-29'));
+  assert.equal(lessonsOn('2026-12-03', data(store))[0].status, null);
+  // «По итогам месяца»: отменённое не входит в «N занятий».
+  const school = await store.transact((tx) => createClub(tx, chess(child.id, { title: 'Хор', payType: 'postpay', payDay: 9 }), '2026-11-29'));
+  await store.transact((tx) => toggleAttendance(tx, school.id, '2026-11-24', 'cancelled', '2026-11-29'));
+  assert.match(balanceText(clubBalance(store.get('clubs', school.id), data(store), '2026-11-29')), /^в ноябре: 0 занятий/);
+});
+
+test('решение 104: перенос одного занятия на другой день и время; остальной график прежний; вернуть по графику', async () => {
+  const { store, child } = await setup();
+  const { moveLesson, resetLessonMove } = await import('../../web/js/domain/actions.js');
+  const club = await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29'));
+  const on = (d) => lessonsOn(d, data(store)).map((l) => [l.time, l.status, l.movedFrom ?? null, l.movedTo ?? null]);
+  // Вторник 1 декабря → среда 2 декабря 18:30.
+  await store.transact((tx) => moveLesson(tx, club.id, '2026-12-01', '2026-12-02', '18:30'));
+  assert.deepEqual(on('2026-12-01'), [['17:00', null, null, { date: '2026-12-02', time: '18:30' }]], 'подсказка «перенесено на»');
+  assert.deepEqual(on('2026-12-02'), [['18:30', null, '2026-12-01', null]]);
+  assert.deepEqual(on('2026-12-08'), [['17:00', null, null, null]], 'следующий вторник по графику');
+  assert.deepEqual(lessonsInMonth(store.get('clubs', club.id), '2026-12').slice(0, 3), ['2026-12-02', '2026-12-03', '2026-12-08']);
+  // Только время, в тот же день.
+  await store.transact((tx) => moveLesson(tx, club.id, '2026-12-03', '2026-12-03', '16:00'));
+  assert.deepEqual(on('2026-12-03'), [['16:00', null, '2026-12-03', null]]);
+  // Нельзя: на день с другим занятием кружка; с отметкой.
+  await assert.rejects(store.transact((tx) => moveLesson(tx, club.id, '2026-12-08', '2026-12-10', '17:00')), /уже есть занятие/);
+  await assert.rejects(store.transact((tx) => moveLesson(tx, club.id, '2026-12-08', '2026-12-02', '17:00')), /уже есть занятие/);
+  await assert.rejects(store.transact((tx) => moveLesson(tx, club.id, '2026-12-09', '2026-12-11', '17:00')), /по графику нет/);
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-02', 'present', '2026-12-02'));
+  await assert.rejects(store.transact((tx) => moveLesson(tx, club.id, '2026-12-01', '2026-12-04', '17:00')), /снимите отметку/);
+  await assert.rejects(store.transact((tx) => resetLessonMove(tx, club.id, '2026-12-01')), /снимите отметку/);
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-12-02', 'present', '2026-12-02'));
+  // Вернуть по графику; та же дата и время по графику — тоже возврат.
+  await store.transact((tx) => resetLessonMove(tx, club.id, '2026-12-01'));
+  await store.transact((tx) => moveLesson(tx, club.id, '2026-12-03', '2026-12-03', '17:00'));
+  assert.deepEqual(store.get('clubs', club.id).moves, []);
+  assert.deepEqual(on('2026-12-01'), [['17:00', null, null, null]]);
+});
