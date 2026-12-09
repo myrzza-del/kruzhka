@@ -6,7 +6,7 @@
 import { isTimeString } from '../core/dates.js';
 import { formatMoney, MAX_AMOUNT, parseMoney } from '../core/money.js';
 import { PAYMENT_FORMS, plural } from '../core/plural.js';
-import { changeClubPayType, createClub, ensureClubPayments, previewChangePayType, setAbonementEnd, updateClub } from '../domain/actions.js';
+import { changeClubPayType, createClub, ensureClubPayments, previewChangePayType, setAbonementEnd, setClubSchedule, updateClub } from '../domain/actions.js';
 import { abonementPeriods, isActive } from '../domain/clubs.js';
 import { formatDay, PAY_TYPE_LABELS, WEEKDAY_FULL } from '../domain/labels.js';
 import { h } from '../ui/dom.js';
@@ -145,6 +145,11 @@ export function openClubForm(ctx, club = null, opts = {}) {
     packageSize: textField({ label: 'Занятий в пакете', name: 'packageSize', inputmode: 'numeric', value: club?.packageSize ? String(club.packageSize) : '', hint: 'От 1 до 99' }),
     startDate: textField({ label: 'Дата начала', name: 'startDate', type: 'date', value: club?.startDate ?? today }),
     schedule: scheduleField(club?.schedule),
+    // Решение 105: при правке графика — с какой даты действует новый.
+    scheduleFrom: textField({
+      label: 'Новый график действует с', name: 'scheduleFrom', type: 'date', value: today,
+      hint: 'До этой даты занятия — по прежнему графику, отметки сохраняются',
+    }),
     // Решение 103: необязательные поля.
     teacher: textField({ label: 'Преподаватель', name: 'teacher', value: club?.teacher ?? '', hint: 'Необязательно, до 60 символов' }),
     place: textField({ label: 'Место', name: 'place', value: club?.place ?? '', hint: 'Необязательно, например адрес; до 100 символов' }),
@@ -170,6 +175,12 @@ export function openClubForm(ctx, club = null, opts = {}) {
   };
   fields.payType.el.addEventListener('change', syncType);
   syncType();
+  const scheduleKey = (list) => JSON.stringify([...list].sort((a, b) => a.weekday - b.weekday));
+  const scheduleChanged = () => !!club && scheduleKey(fields.schedule.value()) !== scheduleKey(club.schedule);
+  const syncSchedule = () => { fields.scheduleFrom.el.hidden = !scheduleChanged(); };
+  fields.schedule.el.addEventListener('change', syncSchedule);
+  fields.schedule.el.addEventListener('input', syncSchedule);
+  syncSchedule();
 
   const sheet = openSheet({
     title: club ? 'Кружок' : 'Новый кружок',
@@ -178,6 +189,10 @@ export function openClubForm(ctx, club = null, opts = {}) {
       extra: club ? h('p', { class: 'form__note', text: 'Ребёнка после создания изменить нельзя. При смене типа оплаты приложение попросит подтверждение.' }) : null,
       validate: (v) => {
         const errors = validateClub(v);
+        if (scheduleChanged()) {
+          const err = dateError(v.scheduleFrom, 'Укажите дату');
+          if (err) errors.scheduleFrom = err;
+        }
         if (period && v.payType === club.payType) {
           const err = dateError(v.abonementUntil, 'Укажите дату');
           if (err) errors.abonementUntil = err;
@@ -193,20 +208,23 @@ export function openClubForm(ctx, club = null, opts = {}) {
           payDay: v.payType !== 'package' ? Number(v.payDay) : null,
           packageSize: v.payType === 'package' ? Number(v.packageSize) : null,
           startDate: v.startDate,
-          schedule: v.schedule,
           teacher: cleanNote(v.teacher),
           place: cleanNote(v.place),
           room: cleanNote(v.room),
         };
         if (club && v.payType !== club.payType) {
           if (!(await confirmPayTypeChange(ctx, club, { ...data, payType: v.payType }, today))) return;
-          const ok = await ctx.act((tx) => changeClubPayType(tx, club.id, { ...data, payType: v.payType }, today), 'Тип оплаты изменён');
+          const ok = await ctx.act((tx) => {
+            changeClubPayType(tx, club.id, { ...data, payType: v.payType }, today);
+            if (scheduleChanged()) setClubSchedule(tx, club.id, v.schedule, v.scheduleFrom);
+          }, 'Тип оплаты изменён');
           if (ok) layer.close();
           return;
         }
         const ok = await ctx.act((tx) => {
-          if (!club) return createClub(tx, { ...data, childId: v.childId, payType: v.payType }, today);
+          if (!club) return createClub(tx, { ...data, schedule: v.schedule, childId: v.childId, payType: v.payType }, today);
           updateClub(tx, club.id, data);
+          if (scheduleChanged()) setClubSchedule(tx, club.id, v.schedule, v.scheduleFrom);
           if (period) setAbonementEnd(tx, club.id, v.abonementUntil);
           return ensureClubPayments(tx, club.id, today);
         }, club ? 'Сохранено' : 'Кружок добавлен');

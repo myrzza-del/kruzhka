@@ -465,6 +465,54 @@ test('решение 99: «По итогам месяца» через экра�
   });
 });
 
+test('решение 105: новый график с выбранной даты через форму — до неё прежний', async () => {
+  await withApp({}, async (app) => {
+    const { page } = app;
+    await addChild(page);
+    await openLessons(page);
+    await createClubViaForm(page, { title: 'Шахматы', price: '4000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+    const edit = async () => {
+      await page.locator('[data-role=clubs] .row', { hasText: 'Шахматы' }).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
+      return page.getByRole('dialog', { name: 'Кружок' });
+    };
+    let form = await edit();
+    const from = form.getByLabel('Новый график действует с');
+    assert.equal(await from.isVisible(), false, 'график не меняли — поля нет');
+    await form.getByLabel('Вторник', { exact: true }).uncheck();
+    await form.getByLabel('Понедельник', { exact: true }).check();
+    await form.getByLabel('Время, понедельник').fill('16:00');
+    assert.equal(await from.isVisible(), true);
+    assert.equal(await from.inputValue(), '2026-11-26', 'по умолчанию — сегодня');
+    await from.fill('2026-12-14');
+    await form.getByRole('button', { name: 'Сохранить' }).click();
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    assert.equal(await text(page.locator('[data-role=clubs] .row__meta')), 'Маша · Вт, Чт · 17:00', 'сегодня ещё прежний');
+    await page.locator('[data-role=clubs] .row', { hasText: 'Шахматы' }).click();
+    const details = page.locator('dialog[open] .details__list');
+    const value = async (label) => text(details.locator('.details__row', { has: page.getByText(label, { exact: true }) }).locator('dd'));
+    assert.equal(await value('График'), 'Пн 16:00, Чт 17:00 (с 14 декабря)');
+    assert.equal(await value('Прежний график'), 'Вт, Чт · 17:00 (до 13 декабря)');
+    await page.keyboard.press('Escape');
+    await goToDay(page, '2026-12-08');
+    assert.equal(await text(page.locator('[data-role=day-lessons] .row__time')), '17:00', 'вторник до смены — по прежнему');
+    await goToDay(page, '2026-12-14');
+    assert.equal(await text(page.locator('[data-role=day-lessons] .row__time')), '16:00', 'понедельник после смены');
+    await goToDay(page, '2026-12-15');
+    assert.equal(await page.locator('[data-role=day-lessons]').count(), 0, 'вторник после смены — нет');
+    // Вернули прежний набор дней — поля снова нет.
+    form = await edit();
+    await form.getByLabel('Понедельник', { exact: true }).uncheck();
+    await form.getByLabel('Четверг', { exact: true }).uncheck();
+    assert.equal(await form.getByLabel('Новый график действует с').isVisible(), true);
+    await form.getByLabel('Понедельник', { exact: true }).check();
+    await form.getByLabel('Четверг', { exact: true }).check();
+    await form.getByLabel('Время, четверг').fill('17:00');
+    assert.equal(await form.getByLabel('Новый график действует с').isVisible(), false);
+    await assertClean(app);
+  });
+});
+
 for (const width of WIDTHS) {
   test(`ширина ${width} px: неделя, кружки, окно, форма, подтверждение — элементы ≥ 44 px, без горизонтальной прокрутки`, async () => {
     await withApp({ width, height: 800 }, async (app) => {

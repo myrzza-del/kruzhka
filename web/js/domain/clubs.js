@@ -6,11 +6,24 @@ import { formatDay, inMonth, monthName } from './labels.js';
 
 export const isActive = (rec) => rec.archivedAt === null;
 
+/**
+ * График, действующий в этот день (решение 105): прежний — до его последнего дня, затем текущий.
+ */
+export function scheduleOn(club, date) {
+  return (club.pastSchedules ?? []).find((p) => date <= p.until)?.schedule ?? club.schedule;
+}
+
+/** С какого дня действует текущий график: день после последнего прежнего, иначе дата начала. */
+export function scheduleSince(club) {
+  const last = (club.pastSchedules ?? []).at(-1);
+  return last ? addDays(last.until, 1) : club.startDate;
+}
+
 /** Время занятия по графику (без переносов) или null. */
 export function scheduledTime(club, date) {
   if (date < club.startDate) return null;
   const day = weekday(date);
-  return club.schedule.find((s) => s.weekday === day)?.time ?? null;
+  return scheduleOn(club, date).find((s) => s.weekday === day)?.time ?? null;
 }
 
 /**

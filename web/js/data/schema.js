@@ -15,7 +15,8 @@ import { safeHttpUrl } from '../core/url.js';
 // Версия 5: дата смены типа оплаты кружка (решение 97).
 // Версия 6: месяцы, платежи за которые удалены вручную, — кружок их не создаёт заново (решение 101).
 // Версия 7: преподаватель, место, кабинет; переносы занятий; отметка «Отменено» (решения 103, 104).
-export const SCHEMA_VERSION = 7;
+// Версия 8: прежние графики кружка — новый график с выбранной даты (решение 105).
+export const SCHEMA_VERSION = 8;
 // Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
 /** Семь цветов радуги — порядок выбора в форме ребёнка. */
@@ -107,6 +108,19 @@ const v = {
     }
     return null;
   },
+  // Прежние графики (решение 105): [{ until — последний день, schedule }] по возрастанию until.
+  pastSchedules: () => (x) => {
+    if (!Array.isArray(x) || x.length > 200) return 'список прежних графиков';
+    let prev = '';
+    for (const p of x) {
+      if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).sort().join(',') !== 'schedule,until') return 'неверный прежний график';
+      if (!isDateString(p.until) || p.until <= prev) return 'прежние графики: даты по возрастанию';
+      const err = v.schedule()(p.schedule);
+      if (err) return `прежний график: ${err}`;
+      prev = p.until;
+    }
+    return null;
+  },
   offsets: () => (x) => {
     if (!Array.isArray(x) || x.length < 1) return 'нужен хотя бы один срок';
     if (new Set(x).size !== x.length || !x.every((o) => REMINDER_OFFSETS.includes(o))) return 'сроки: 3, 1, 0 дней';
@@ -174,6 +188,7 @@ export const FIELDS = {
     place: v.text(0, 100),
     room: v.text(0, 20),
     moves: v.moves(),
+    pastSchedules: v.pastSchedules(),
     archivedAt: v.tsOrNull(),
     ...stamps,
   },
@@ -208,7 +223,7 @@ export const DEFAULTS = {
   },
   clubs: {
     institutionId: null, payDay: null, packageSize: null, payTypeSince: null, skippedMonths: [],
-    teacher: '', place: '', room: '', moves: [], archivedAt: null,
+    teacher: '', place: '', room: '', moves: [], pastSchedules: [], archivedAt: null,
   },
   attendance: { charged: true },
 };
@@ -397,6 +412,8 @@ export const MIGRATIONS = {
   5: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, skippedMonths: [] })) : d.clubs }),
   // 6 → 7: новые поля кружка пустые, переносов нет.
   6: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, teacher: '', place: '', room: '', moves: [] })) : d.clubs }),
+  // 7 → 8: график кружка не менялся.
+  7: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, pastSchedules: [] })) : d.clubs }),
 };
 
 /**

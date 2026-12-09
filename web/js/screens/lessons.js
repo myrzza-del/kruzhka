@@ -6,7 +6,7 @@ import { formatMoney } from '../core/money.js';
 import { addPackage, archiveClub, previewArchiveClub } from '../domain/actions.js';
 import { attendanceControls } from './attendance.js';
 import { childDot, childTone } from './childColor.js';
-import { balanceText, clubBalance, isActive, lessonsOn, needsMark, weekDates } from '../domain/clubs.js';
+import { balanceText, clubBalance, isActive, lessonsOn, needsMark, scheduleOn, scheduleSince, weekDates } from '../domain/clubs.js';
 import { formatDay, formatDayYear, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
 import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
 import { h } from '../ui/dom.js';
@@ -70,7 +70,9 @@ export function openClubDetails(ctx, clubId) {
       h('p', { class: 'details__amount', 'data-role': 'club-balance', text: balance }),
       h('dl', { class: 'details__list' },
         row('Ребёнок', child?.name),
-        row('График', scheduleText(club.schedule)),
+        // Решение 105: текущий график — с какой даты, и прежний (последний).
+        row('График', scheduleSince(club) > club.startDate ? `${scheduleText(club.schedule)} (с ${formatDay(scheduleSince(club))})` : scheduleText(club.schedule)),
+        club.pastSchedules.length ? row('Прежний график', `${scheduleText(club.pastSchedules.at(-1).schedule)} (до ${formatDay(club.pastSchedules.at(-1).until)})`) : null,
         row('Оплата', PAY_TYPE_LABELS[club.payType]),
         row('Цена', formatMoney(club.price)),
         row('День оплаты', club.payDay ? `${club.payDay}-е число` : null),
@@ -153,7 +155,7 @@ function clubCard(ctx, club, today) {
     h('button', { type: 'button', class: ['row', 'row--btn', ...childTone(child)], 'data-club': club.id, 'data-key': `club-${club.id}`, on: { click: () => openClubDetails(ctx, club.id) } },
       h('span', { class: 'row__main' },
         h('span', { class: 'row__title', text: club.title }),
-        h('span', { class: 'row__meta' }, childDot(child), [child?.name, scheduleText(club.schedule)].filter(Boolean).join(' · '))),
+        h('span', { class: 'row__meta' }, childDot(child), [child?.name, scheduleText(scheduleOn(club, today))].filter(Boolean).join(' · '))),
       h('span', { class: ['row__balance', !b.paid || b.expired ? 'is-unpaid' : null], 'data-role': 'balance' }, balanceParts(balanceText(b)))));
 }
 

@@ -25,7 +25,7 @@ function club(childId, extra = {}) {
   return {
     id: ids(), childId, title: 'Шахматы', institutionId: null, payType: 'month', price: 400000, payDay: 5,
     packageSize: null, startDate: '2026-11-03', schedule: [{ weekday: 2, time: '17:00' }, { weekday: 4, time: '17:00' }],
-    payTypeSince: null, skippedMonths: [], teacher: '', place: '', room: '', moves: [], archivedAt: null, ...stamps, ...extra,
+    payTypeSince: null, skippedMonths: [], teacher: '', place: '', room: '', moves: [], pastSchedules: [], archivedAt: null, ...stamps, ...extra,
   };
 }
 
@@ -117,6 +117,11 @@ test('кружок: абонемент, пакет и по итогам меся
   assert.ok(validateRecord('clubs', club(c.id, { moves: [mv('2026-12-08', '2026-12-09'), mv('2026-12-10', '2026-12-09')] })).length, 'два переноса на один день');
   assert.ok(validateRecord('clubs', club(c.id, { moves: [{ ...mv('2026-12-08', '2026-12-09'), note: 'x' }] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { moves: [mv('2026-12-08', '2026-12-09', '25:00')] })).length);
+  // Решение 105: прежние графики — по возрастанию, с правильным графиком.
+  const past = (until, schedule = [{ weekday: 2, time: '17:00' }]) => ({ until, schedule });
+  assert.deepEqual(validateRecord('clubs', club(c.id, { pastSchedules: [past('2026-12-06'), past('2026-12-13')] })), []);
+  assert.ok(validateRecord('clubs', club(c.id, { pastSchedules: [past('2026-12-13'), past('2026-12-06')] })).length);
+  assert.ok(validateRecord('clubs', club(c.id, { pastSchedules: [past('2026-12-13', [])] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [{ weekday: 2, time: '17:00' }, { weekday: 2, time: '18:00' }] })).length);
   assert.ok(validateRecord('clubs', club(c.id, { schedule: [{ weekday: 8, time: '17:00' }] })).length);
@@ -189,7 +194,7 @@ test('миграции: цепочка версий, новая версия о�
   assert.throws(() => migrate(src, { migrations: { 1: (d) => d }, target: 3 }), /Нет миграции с версии 2/);
 });
 
-test('миграция 1 → 7: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
+test('миграция 1 → 8: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
   const v1 = {
     schemaVersion: 1,
     settings: emptyState(NOW).settings,
@@ -204,7 +209,7 @@ test('миграция 1 → 7: старые данные открываются
   const k = club(c.id);
   delete k.payTypeSince;
   delete k.skippedMonths;
-  for (const f of ['teacher', 'place', 'room', 'moves']) delete k[f];
+  for (const f of ['teacher', 'place', 'room', 'moves', 'pastSchedules']) delete k[f];
   v1.clubs.push(k);
   const pay = payment(c.id);
   delete pay.note;
@@ -214,7 +219,8 @@ test('миграция 1 → 7: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 7);
+  assert.equal(v2.schemaVersion, 8);
+  assert.deepEqual(v2.clubs[0].pastSchedules, []);
   assert.deepEqual([v2.clubs[0].teacher, v2.clubs[0].place, v2.clubs[0].room, v2.clubs[0].moves], ['', '', '', []]);
   assert.equal(v2.clubs[0].payTypeSince, null);
   assert.deepEqual(v2.clubs[0].skippedMonths, []);
@@ -225,7 +231,7 @@ test('миграция 1 → 7: старые данные открываются
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 7);
+  assert.equal(SCHEMA_VERSION, 8);
 });
 
 test('миграция 2 → 4: цвета детям по порядку добавления, порядок записей не меняется', () => {

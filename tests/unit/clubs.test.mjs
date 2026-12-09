@@ -545,3 +545,30 @@ test('решение 104: перенос одного занятия на дру
   assert.deepEqual(store.get('clubs', club.id).moves, []);
   assert.deepEqual(on('2026-12-01'), [['17:00', null, null, null]]);
 });
+
+test('решение 105: новый график с выбранной даты — до неё прежний; повторная смена; с даты начала — просто замена', async () => {
+  const { store, child } = await setup();
+  const { setClubSchedule, moveLesson } = await import('../../web/js/domain/actions.js');
+  const { scheduleSince } = await import('../../web/js/domain/clubs.js');
+  const club = await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29')); // вт, чт 17:00 с 3 ноября
+  const c = () => store.get('clubs', club.id);
+  await store.transact((tx) => moveLesson(tx, club.id, '2026-12-01', '2026-12-02', '18:00'));
+  // С 14 декабря — пн 16:00.
+  await store.transact((tx) => setClubSchedule(tx, club.id, [{ weekday: 1, time: '16:00' }], '2026-12-14'));
+  assert.deepEqual(c().pastSchedules, [{ until: '2026-12-13', schedule: TUE_THU }]);
+  assert.equal(scheduleSince(c()), '2026-12-14');
+  assert.deepEqual(lessonsInMonth(c(), '2026-12'), ['2026-12-02', '2026-12-03', '2026-12-08', '2026-12-10', '2026-12-14', '2026-12-21', '2026-12-28'],
+    'до 13-го — вт и чт (с переносом), с 14-го — пн');
+  // Ещё раз, с 21 декабря — ср 15:00: прежние графики сохраняются по порядку.
+  await store.transact((tx) => setClubSchedule(tx, club.id, [{ weekday: 3, time: '15:00' }], '2026-12-21'));
+  assert.deepEqual(c().pastSchedules.map((p) => p.until), ['2026-12-13', '2026-12-20']);
+  assert.deepEqual(lessonsInMonth(c(), '2026-12').slice(4), ['2026-12-14', '2026-12-23', '2026-12-30']);
+  // Задним числом раньше прежней смены: более поздние прежние графики отбрасываются.
+  await store.transact((tx) => setClubSchedule(tx, club.id, [{ weekday: 5, time: '17:00' }], '2026-12-07'));
+  assert.deepEqual(c().pastSchedules.map((p) => p.until), ['2026-12-06']);
+  assert.deepEqual(lessonsInMonth(c(), '2026-12'), ['2026-12-02', '2026-12-03', '2026-12-11', '2026-12-18', '2026-12-25']);
+  // С даты начала — замена без истории.
+  await store.transact((tx) => setClubSchedule(tx, club.id, TUE_THU, '2026-11-03'));
+  assert.deepEqual(c().pastSchedules, []);
+  assert.deepEqual(lessonsInMonth(c(), '2026-11').length, 8);
+});

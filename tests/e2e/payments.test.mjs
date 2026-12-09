@@ -502,7 +502,7 @@ describe('«Как оплатить» (решение 81)', () => {
     for (const x of [...v1.institutions, ...v1.payments]) delete x.note;
     for (const x of v1.attendance) delete x.charged;
     for (const x of v1.children) delete x.color;
-    for (const x of v1.clubs) for (const f of ['skippedMonths', 'teacher', 'place', 'room', 'moves']) delete x[f];
+    for (const x of v1.clubs) for (const f of ['skippedMonths', 'teacher', 'place', 'room', 'moves', 'pastSchedules']) delete x[f];
 
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', timezoneId: 'Europe/Moscow' });
     try {
@@ -528,7 +528,7 @@ describe('«Как оплатить» (решение 81)', () => {
       // Платежи версии 1 на месте (кружок при запуске может досоздать свои платежи).
       assert.ok(v1.payments.every((p) => state.payments.includes(p.id)), 'платежи сохранились');
       delete state.payments;
-      assert.deepEqual(state, { version: 7, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
+      assert.deepEqual(state, { version: 8, colors: ['blue', 'green'], notes: true, attendance: [['2026-11-03', 'present', true], ['2026-11-05', 'absent', false]], corrupt: null });
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

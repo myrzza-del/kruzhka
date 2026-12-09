@@ -1,10 +1,10 @@
 // Действия над данными. Каждое получает tx из store.transact() и проверяет правила
 // разделов 7–9. Ошибка правила — DomainError с понятным текстом для пользователя.
 
-import { addMonths, dateInMonth, monthOf } from '../core/dates.js';
+import { addDays, addMonths, dateInMonth, monthOf } from '../core/dates.js';
 import { sumMoney } from '../core/money.js';
 import { isUnpaid } from './payments.js';
-import { abonementPeriods, attendanceOn, lessonTime, scheduledTime } from './clubs.js';
+import { abonementPeriods, attendanceOn, lessonTime, scheduleOn, scheduledTime } from './clubs.js';
 
 export class DomainError extends Error {
   constructor(message) {
@@ -200,6 +200,22 @@ export function updateClub(tx, clubId, patch) {
     if (Object.keys(change).length) tx.update('payments', p.id, change);
   }
   return updated;
+}
+
+/**
+ * Новый график с выбранной даты (решение 105). До from занятия идут по прежнему графику
+ * (он запоминается в pastSchedules), с from — по новому. from не позже даты начала — график
+ * просто заменяется. Переносы и отметки не трогаются.
+ */
+export function setClubSchedule(tx, clubId, schedule, from) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (from <= club.startDate) return tx.update('clubs', club.id, { schedule, pastSchedules: [] });
+  const until = addDays(from, -1);
+  // Прежние графики, закончившиеся до from, остаются; действовавший накануне from — обрезается.
+  const kept = club.pastSchedules.filter((p) => p.until < until);
+  const before = scheduleOn(club, until);
+  const pastSchedules = [...kept, { until, schedule: before }];
+  return tx.update('clubs', club.id, { schedule, pastSchedules });
 }
 
 /**
