@@ -12,7 +12,7 @@ const ids = seqIds();
 const stamps = { createdAt: NOW, updatedAt: NOW };
 
 function child(extra = {}) {
-  return { id: ids(), name: 'Маша', kind: 'school', group: '3 «Б»', birthYear: null, institutionId: null, color: 'blue', archivedAt: null, ...stamps, ...extra };
+  return { id: ids(), name: 'Маша', kind: 'school', group: '3 «Б»', birthYear: null, institutionId: null, color: 'blue', breaks: [], archivedAt: null, ...stamps, ...extra };
 }
 function payment(childId, extra = {}) {
   return {
@@ -194,7 +194,7 @@ test('миграции: цепочка версий, новая версия о�
   assert.throws(() => migrate(src, { migrations: { 1: (d) => d }, target: 3 }), /Нет миграции с версии 2/);
 });
 
-test('миграция 1 → 8: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
+test('миграция 1 → 9: старые данные открываются без потерь; «Не был» — не списано; цвет ребёнка', () => {
   const v1 = {
     schemaVersion: 1,
     settings: emptyState(NOW).settings,
@@ -206,6 +206,7 @@ test('миграция 1 → 8: старые данные открываются
   };
   const c = v1.children[0];
   delete c.color;
+  delete c.breaks;
   const k = club(c.id);
   delete k.payTypeSince;
   delete k.skippedMonths;
@@ -219,7 +220,8 @@ test('миграция 1 → 8: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 8);
+  assert.equal(v2.schemaVersion, 9);
+  assert.deepEqual(v2.children[0].breaks, []);
   assert.deepEqual(v2.clubs[0].pastSchedules, []);
   assert.deepEqual([v2.clubs[0].teacher, v2.clubs[0].place, v2.clubs[0].room, v2.clubs[0].moves], ['', '', '', []]);
   assert.equal(v2.clubs[0].payTypeSince, null);
@@ -231,7 +233,7 @@ test('миграция 1 → 8: старые данные открываются
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 8);
+  assert.equal(SCHEMA_VERSION, 9);
 });
 
 test('миграция 2 → 4: цвета детям по порядку добавления, порядок записей не меняется', () => {
@@ -284,4 +286,14 @@ test('комментарий «Как оплатить» до 200 символо
   assert.ok(mark('present', false).length, '«Был» без списания — ошибка');
   assert.deepEqual(mark('cancelled', false), [], 'решение 103');
   assert.ok(mark('cancelled', true).length, '«Отменено» не списывается');
+});
+
+test('решение 106: каникулы и болезни ребёнка — даты, вид, без пересечений', () => {
+  const b = (from, to, kind = 'sick') => ({ from, to, kind });
+  assert.deepEqual(validateRecord('children', child({ breaks: [b('2026-12-07', '2026-12-12'), b('2026-12-28', '2027-01-10', 'vacation')] })), []);
+  assert.deepEqual(validateRecord('children', child({ breaks: [b('2026-12-07', '2026-12-07')] })), [], 'один день');
+  assert.ok(validateRecord('children', child({ breaks: [b('2026-12-07', '2026-12-12'), b('2026-12-12', '2026-12-20')] })).length, 'пересечение');
+  assert.ok(validateRecord('children', child({ breaks: [b('2026-12-12', '2026-12-07')] })).length, 'конец раньше начала');
+  assert.ok(validateRecord('children', child({ breaks: [b('2026-12-07', '2026-12-12', 'trip')] })).length);
+  assert.ok(validateRecord('children', child({ breaks: [{ ...b('2026-12-07', '2026-12-12'), note: 'x' }] })).length);
 });

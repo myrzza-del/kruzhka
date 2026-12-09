@@ -8,6 +8,7 @@ import { CHILD_KIND_LABELS, inMonth, INSTITUTION_TYPE_LABELS } from '../domain/l
 import { lastMonthSpending } from '../domain/payments.js';
 import { h } from '../ui/dom.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
+import { breaksBlock } from './breaks.js';
 import { openChildForm } from './childForm.js';
 import { renderDataBlocks } from './dataBlocks.js';
 import { openInstitutionForm } from './institutionForm.js';
@@ -44,6 +45,7 @@ function openChildDetails(ctx, childId) {
     title: child.name,
     content: (layer) => h('div', { class: 'details' },
       h('p', { class: 'sheet__text', text: childMeta(ctx, child) }),
+      breaksBlock(ctx, child, () => layer.close()),
       isActive(child)
         ? h('div', { class: 'sheet__actions' },
           h('button', { type: 'button', class: 'btn btn--ghost btn--wide', on: { click: () => { layer.close(); openChildForm(ctx, child); } } }, 'Редактировать'),

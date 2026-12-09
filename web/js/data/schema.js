@@ -16,7 +16,9 @@ import { safeHttpUrl } from '../core/url.js';
 // Версия 6: месяцы, платежи за которые удалены вручную, — кружок их не создаёт заново (решение 101).
 // Версия 7: преподаватель, место, кабинет; переносы занятий; отметка «Отменено» (решения 103, 104).
 // Версия 8: прежние графики кружка — новый график с выбранной даты (решение 105).
-export const SCHEMA_VERSION = 8;
+// Версия 9: каникулы и болезни ребёнка (решение 106).
+export const SCHEMA_VERSION = 9;
+export const BREAK_KINDS = ['vacation', 'sick'];
 // Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
 /** Семь цветов радуги — порядок выбора в форме ребёнка. */
@@ -121,6 +123,19 @@ const v = {
     }
     return null;
   },
+  // Каникулы и болезни (решение 106): [{ from, to, kind }] по возрастанию, без пересечений.
+  breaks: () => (x) => {
+    if (!Array.isArray(x) || x.length > 500) return 'список периодов';
+    let prevTo = '';
+    for (const b of x) {
+      if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).sort().join(',') !== 'from,kind,to') return 'неверный период';
+      if (!isDateString(b.from) || !isDateString(b.to) || b.to < b.from) return 'период: даты ГГГГ-ММ-ДД, конец не раньше начала';
+      if (!BREAK_KINDS.includes(b.kind)) return 'период: каникулы или болезнь';
+      if (b.from <= prevTo) return 'периоды пересекаются или не по порядку';
+      prevTo = b.to;
+    }
+    return null;
+  },
   offsets: () => (x) => {
     if (!Array.isArray(x) || x.length < 1) return 'нужен хотя бы один срок';
     if (new Set(x).size !== x.length || !x.every((o) => REMINDER_OFFSETS.includes(o))) return 'сроки: 3, 1, 0 дней';
@@ -139,6 +154,7 @@ export const FIELDS = {
     birthYear: v.intOrNull(1990, 2100),
     institutionId: v.idOrNull(),
     color: v.oneOf(CHILD_COLORS),
+    breaks: v.breaks(),
     archivedAt: v.tsOrNull(),
     ...stamps,
   },
@@ -215,7 +231,7 @@ export const SETTINGS_FIELDS = {
 
 /** Значения полей по умолчанию при создании записи. */
 export const DEFAULTS = {
-  children: { group: '', birthYear: null, institutionId: null, archivedAt: null },
+  children: { group: '', birthYear: null, institutionId: null, breaks: [], archivedAt: null },
   institutions: { cabinetUrl: null, note: '' },
   payments: {
     paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null,
@@ -414,6 +430,8 @@ export const MIGRATIONS = {
   6: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, teacher: '', place: '', room: '', moves: [] })) : d.clubs }),
   // 7 → 8: график кружка не менялся.
   7: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, pastSchedules: [] })) : d.clubs }),
+  // 8 → 9: каникул и болезней ещё нет.
+  8: (d) => ({ ...d, children: Array.isArray(d.children) ? d.children.map((x) => ({ ...x, breaks: [] })) : d.children }),
 };
 
 /**

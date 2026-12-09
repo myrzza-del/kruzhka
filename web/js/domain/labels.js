@@ -35,6 +35,7 @@ export const CHILD_COLOR_LABELS = {
   red: 'Красный', orange: 'Оранжевый', yellow: 'Жёлтый', green: 'Зелёный', lightblue: 'Голубой', blue: 'Синий', violet: 'Фиолетовый',
 };
 export const INSTITUTION_TYPE_LABELS = { school: 'Школа', kindergarten: 'Сад', club: 'Кружок', other: 'Другое' };
+export const BREAK_LABELS = { vacation: 'Каникулы', sick: 'Болезнь' };
 export const PAY_TYPE_LABELS = { month: 'Абонемент на месяц', package: 'Пакет занятий', postpay: 'По итогам месяца' };
 
 export const WEEKDAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -77,6 +78,13 @@ export function formatMonth(month) {
  * Список дат по возрастанию: «9 и 10 ноября», «8, 9 и 10 ноября», «30 ноября и 1 декабря».
  * @param {string[]} dates
  */
+/** «12 декабря», «7–12 декабря», «28 декабря – 10 января». */
+export function formatPeriod(from, to) {
+  if (from === to) return formatDay(from);
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))}–${formatDay(to)}`;
+  return `${formatDay(from)} – ${formatDay(to)}`;
+}
+
 export function formatDayList(dates) {
   if (dates.length === 0) return '';
   const parts = dates.map((date, i) => {

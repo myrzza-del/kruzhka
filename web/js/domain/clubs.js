@@ -144,10 +144,26 @@ export function canMark(date, today) {
 }
 
 /** Занятия дня по времени: [{ club, time, status }] для активных кружков. */
-export function lessonsOn(date, { clubs, attendance }) {
+/** Каникулы или болезнь ребёнка, в которые попадает дата (решение 106), или null. */
+export function breakOn(child, date) {
+  return (child?.breaks ?? []).find((b) => b.from <= date && date <= b.to) ?? null;
+}
+
+/** Дети, у которых в этот день каникулы или болезнь: [{ child, brk }]. */
+export function breaksOn(date, children) {
+  return children.filter(isActive).map((child) => ({ child, brk: breakOn(child, date) })).filter((x) => x.brk);
+}
+
+/**
+ * Занятия дня. children — для каникул и болезней (решение 106): в такой период занятий
+ * ребёнка нет и отмечать их не нужно; уже отмеченное остаётся видно.
+ */
+export function lessonsOn(date, { clubs, attendance, children = [] }) {
   const out = [];
+  const onBreak = new Set(breaksOn(date, children).map((x) => x.child.id));
   for (const club of clubs.filter(isActive)) {
     const time = lessonTime(club, date);
+    if (onBreak.has(club.childId) && !attendanceOn(attendance, club.id, date)) continue;
     if (time !== null) {
       const mark = attendanceOn(attendance, club.id, date);
       const move = moveInto(club, date);

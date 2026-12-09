@@ -9,7 +9,7 @@ import { countdown, monthSummary, nearestPayment, soonAndOverdue } from '../doma
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { attendanceControls } from './attendance.js';
-import { lessonMeta } from './lessons.js';
+import { breakNotes, lessonMeta } from './lessons.js';
 import { childDot, childTone } from './childColor.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
@@ -125,7 +125,8 @@ export function renderHome(ctx) {
   const payments = ctx.store.all('payments');
   const nearest = nearestPayment(payments, today);
   const soon = nearest ? soonAndOverdue(payments, today, nearest.id) : [];
-  const lessons = lessonsOn(today, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance') });
+  const lessons = lessonsOn(today, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance'), children });
+  const away = breakNotes(today, children);
 
   return h('section', { class: 'screen', 'data-screen': 'home' }, header,
     missedBlock(ctx),
@@ -135,6 +136,7 @@ export function renderHome(ctx) {
         : h('div', { class: 'card empty' }, h('p', { class: 'empty__title', text: 'Все платежи закрыты' }))),
     soon.length ? section('Скоро и просрочено', 'pay', h('ul', { class: 'list' }, soon.map((p) => paymentButtonRow(ctx, p, today)))) : null,
     section('Сегодня в расписании', 'lessons',
+      away,
       lessons.length
         ? h('ul', { class: 'list' }, lessons.map((l) => lessonRow(ctx, l, today)))
         : h('p', { class: 'card empty__text', text: 'Сегодня занятий нет' })),

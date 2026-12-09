@@ -485,3 +485,9 @@ details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
 .row--lesson .row__buttons + .row__buttons { margin-top: -4px; }
 .row__move { min-height: 44px; font-size: 0.9375rem; }
 .row--lesson .row__buttons .btn--toggle { flex: 1 1 0; min-width: 0; padding: 0 4px; white-space: nowrap; font-size: 0.9375rem; }
+
+/* Решение 106: каникулы и болезни. */
+.breaks { margin-top: 16px; }
+.breaks__title { margin: 0 0 8px; font-size: 1rem; }
+.row--break { background: var(--surface); }
+.row--break .row__main { margin: 0; color: var(--muted); font-weight: 600; }

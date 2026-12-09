@@ -513,6 +513,67 @@ test('решение 105: новый график с выбранной даты
   });
 });
 
+test('решение 106: болезнь ребёнка через «Ещё» — занятий нет, на Главной и в «Занятиях» подпись; предложение продлить абонемент', async () => {
+  await withApp({}, async (app) => {
+    const { page } = app;
+    await addChild(page);
+    await openLessons(page);
+    await createClubViaForm(page, { title: 'Шахматы', price: '4000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+    // Абонемент оплачен 3 ноября — до 2 декабря.
+    await page.evaluate(async () => {
+      const { getStore } = await import('./js/data/index.js');
+      const { markPaid } = await import('./js/domain/actions.js');
+      const s = getStore();
+      const nov = s.all('payments').find((p) => p.clubMonth === '2026-11');
+      await s.transact((tx) => markPaid(tx, nov.id, '2026-11-03'));
+    });
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    await page.locator('[data-role=children] .row', { hasText: 'Маша' }).click();
+    const details = page.locator('dialog[open]');
+    assert.match(await text(details.locator('[data-role=child-breaks]')), /Пока нет/);
+    await details.getByRole('button', { name: '+ Каникулы или болезнь' }).click();
+    const form = page.getByRole('dialog', { name: 'Маша: каникулы или болезнь' });
+    assert.equal(await form.getByLabel('Болезнь', { exact: true }).isChecked(), true, 'по умолчанию — болезнь');
+    await form.getByLabel('С', { exact: true }).fill('2026-11-24');
+    await form.getByLabel('По', { exact: true }).fill('2026-11-20');
+    await form.getByRole('button', { name: 'Сохранить' }).click();
+    assert.equal(await text(form.locator('.field__error:not([hidden])')), 'Не раньше начала');
+    await form.getByLabel('По', { exact: true }).fill('2026-11-27');
+    await form.getByRole('button', { name: 'Сохранить' }).click();
+    const ask = page.getByRole('dialog', { name: 'Продлить абонемент?' });
+    assert.equal(await text(ask.locator('[data-role=prolong-text]')), 'Маша: болезнь 24–27 ноября. Абонемент сам не продлевается — дату окончания можно перенести.');
+    await ask.getByRole('button', { name: 'Шахматы — до 2 декабря' }).click();
+    const clubForm = page.getByRole('dialog', { name: 'Кружок' });
+    assert.equal(await page.evaluate(() => document.activeElement?.name), 'abonementUntil', 'курсор на сроке абонемента');
+    await clubForm.getByLabel('Абонемент действует до').fill('2026-12-04');
+    await clubForm.getByRole('button', { name: 'Сохранить' }).click();
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+
+    // Главная: сегодня 26 ноября (чт) — занятия нет, подпись о болезни.
+    await page.getByRole('button', { name: 'Главная', exact: true }).click();
+    assert.equal(await text(page.locator('[data-role=breaks]')), 'Маша: болезнь до 27 ноября — занятий нет');
+    assert.equal(await page.getByText('Сегодня занятий нет').count(), 1);
+    await openLessons(page);
+    assert.equal(await balanceOf(page, 'Шахматы'), 'абонемент до 4 декабря · осталось 8 дней');
+    assert.equal(await page.locator('.week__day[data-date="2026-11-24"]').evaluate((el) => el.classList.contains('has-lesson')), false);
+    assert.equal(await page.locator('.week__day[data-date="2026-11-24"]').evaluate((el) => el.classList.contains('has-unmarked')), false, 'не требует отметки');
+    await goToDay(page, '2026-12-01');
+    assert.equal(await page.locator('[data-role=day-lessons] .row__title').count(), 1, 'после болезни — по графику');
+
+    // Правка и удаление периода.
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    await page.locator('[data-role=children] .row', { hasText: 'Маша' }).click();
+    await page.locator('dialog[open] [data-role=child-breaks]').getByRole('button', { name: /Болезнь/ }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Удалить' }).click();
+    await page.getByRole('dialog', { name: 'Удалить период?' }).getByRole('button', { name: 'Удалить' }).click();
+    assert.equal(await text(page.locator('.toast')), 'Период удалён');
+    await openLessons(page);
+    await goToDay(page, '2026-11-24');
+    assert.equal(await page.locator('.week__day[data-date="2026-11-24"]').evaluate((el) => el.classList.contains('has-lesson')), true);
+    await assertClean(app);
+  });
+});
+
 for (const width of WIDTHS) {
   test(`ширина ${width} px: неделя, кружки, окно, форма, подтверждение — элементы ≥ 44 px, без горизонтальной прокрутки`, async () => {
     await withApp({ width, height: 800 }, async (app) => {

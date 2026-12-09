@@ -572,3 +572,29 @@ test('решение 105: новый график с выбранной даты
   assert.deepEqual(c().pastSchedules, []);
   assert.deepEqual(lessonsInMonth(c(), '2026-11').length, 8);
 });
+
+test('решение 106: каникулы и болезни — занятия ребёнка не показываются и не требуют отметки; отмеченное остаётся; без пересечений', async () => {
+  const { store, child } = await setup();
+  const { saveChildBreak, removeChildBreak } = await import('../../web/js/domain/actions.js');
+  const { breaksOn } = await import('../../web/js/domain/clubs.js');
+  const club = await store.transact((tx) => createClub(tx, chess(child.id), '2026-11-29'));
+  const other = await store.transact((tx) => tx.create('children', { name: 'Петя', kind: 'school' }));
+  await store.transact((tx) => createClub(tx, chess(other.id, { title: 'Футбол' }), '2026-11-29'));
+  await store.transact((tx) => toggleAttendance(tx, club.id, '2026-11-26', 'present', '2026-11-29'));
+  await store.transact((tx) => saveChildBreak(tx, child.id, { from: '2026-11-24', to: '2026-12-02', kind: 'sick' }));
+  const d = () => ({ ...data(store), children: store.all('children') });
+  const titles = (date) => lessonsOn(date, d()).map((l) => l.club.title);
+  assert.deepEqual(titles('2026-11-24'), ['Футбол'], 'у Маши болезнь — занятия нет, у Пети есть');
+  assert.deepEqual(titles('2026-11-26'), ['Футбол', 'Шахматы'], 'отмеченное «Был» остаётся видно');
+  assert.deepEqual(titles('2026-12-03'), ['Футбол', 'Шахматы'], 'после болезни — по графику');
+  assert.deepEqual(breaksOn('2026-12-02', store.all('children')).map((x) => [x.child.name, x.brk.kind]), [['Маша', 'sick']]);
+  await assert.rejects(store.transact((tx) => saveChildBreak(tx, child.id, { from: '2026-12-01', to: '2026-12-05', kind: 'vacation' })), /Пересекается/);
+  await assert.rejects(store.transact((tx) => saveChildBreak(tx, child.id, { from: '2026-12-05', to: '2026-12-01', kind: 'vacation' })), /не раньше начала/);
+  // Правка того же периода — не пересечение с собой.
+  await store.transact((tx) => saveChildBreak(tx, child.id, { from: '2026-11-24', to: '2026-11-30', kind: 'sick' }, '2026-11-24'));
+  await store.transact((tx) => saveChildBreak(tx, child.id, { from: '2026-12-28', to: '2027-01-10', kind: 'vacation' }));
+  assert.deepEqual(store.get('children', child.id).breaks.map((b) => [b.from, b.to, b.kind]), [['2026-11-24', '2026-11-30', 'sick'], ['2026-12-28', '2027-01-10', 'vacation']]);
+  assert.deepEqual(titles('2026-12-01'), ['Футбол', 'Шахматы']);
+  await store.transact((tx) => removeChildBreak(tx, child.id, '2026-11-24'));
+  assert.deepEqual(titles('2026-11-24'), ['Футбол', 'Шахматы']);
+});

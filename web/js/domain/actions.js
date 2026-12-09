@@ -375,3 +375,24 @@ export function resetLessonMove(tx, clubId, date) {
   if (club.moves.some((m) => m.date !== date && m.toDate === date)) throw new DomainError('На этот день уже перенесено другое занятие кружка');
   return tx.update('clubs', club.id, { moves: club.moves.filter((m) => m.date !== date) });
 }
+
+// ---------- каникулы и болезни (решение 106) ----------
+
+/**
+ * Период, когда ребёнок не ходит: kind — 'vacation' или 'sick', from и to включительно.
+ * replaceFrom — начало правимого периода (при правке). Периоды одного ребёнка не пересекаются.
+ */
+export function saveChildBreak(tx, childId, { from, to, kind }, replaceFrom = null) {
+  const child = findOrFail(tx, 'children', childId);
+  if (to < from) throw new DomainError('Конец не раньше начала');
+  const others = child.breaks.filter((b) => b.from !== replaceFrom);
+  const clash = others.find((b) => b.from <= to && from <= b.to);
+  if (clash) throw new DomainError('Пересекается с другим периодом ребёнка');
+  const breaks = [...others, { from, to, kind }].sort((a, b) => a.from.localeCompare(b.from));
+  return tx.update('children', child.id, { breaks });
+}
+
+export function removeChildBreak(tx, childId, from) {
+  const child = findOrFail(tx, 'children', childId);
+  return tx.update('children', child.id, { breaks: child.breaks.filter((b) => b.from !== from) });
+}
