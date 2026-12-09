@@ -1,24 +1,26 @@
 // Занятия (раздел 8): неделя Пн–Вс с переключением, отметки «Был»/«Не был»
 // (не позже сегодня), кружки с остатком, «+ Пакет», архивирование.
 
-import { addDays, startOfWeek, toLocalDateTime, weekday } from '../core/dates.js';
+import { addDays, addMonths, daysInMonth, dateInMonth, monthOf, startOfWeek, toLocalDateTime, weekday } from '../core/dates.js';
 import { formatMoney } from '../core/money.js';
 import { addPackage, archiveClub, previewArchiveClub } from '../domain/actions.js';
 import { attendanceControls } from './attendance.js';
 import { childDot, childTone } from './childColor.js';
 import { balanceText, breaksOn, clubBalance, isActive, lessonsOn, needsMark, scheduleOn, scheduleSince, weekDates } from '../domain/clubs.js';
-import { BREAK_LABELS, formatDay, formatDayYear, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
+import { BREAK_LABELS, formatDay, formatDayYear, formatMonth, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
 import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
 import { h } from '../ui/dom.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { openClubForm } from './clubForm.js';
 
-/** Выбранная неделя и день живут, пока открыто приложение. */
-const view = { monday: null, selected: null };
+/** Выбранная неделя или месяц и день живут, пока открыто приложение. Решение 107: вид «Месяц». */
+const view = { mode: 'week', monday: null, selected: null, month: null };
 
 export function resetLessonsView() {
+  view.mode = 'week';
   view.monday = null;
   view.selected = null;
+  view.month = null;
 }
 
 /** «23–29 ноября», «30 ноября – 6 декабря». */
@@ -134,6 +136,64 @@ function weekStrip(ctx, today, rerender) {
   );
 }
 
+/** Переключатель «Неделя / Месяц» (решение 107). */
+function modeSwitch(rerender) {
+  const btn = (mode, label) => h('button', {
+    type: 'button', class: ['btn', 'btn--toggle', view.mode === mode ? 'is-on' : null], 'aria-pressed': view.mode === mode ? 'true' : 'false',
+    'data-key': `mode-${mode}`,
+    on: { click: () => { view.mode = mode; if (mode === 'month') view.month = monthOf(view.selected); rerender(); } },
+  }, label);
+  return h('div', { class: 'row__buttons mode-switch', role: 'group', 'aria-label': 'Вид' }, btn('week', 'Неделя'), btn('month', 'Месяц'));
+}
+
+/**
+ * Месяц (решение 107): дни с занятиями — цветные точки детей, неотмеченные — оранжевая метка,
+ * нажатие на день показывает его занятия ниже.
+ */
+function monthGrid(ctx, today, rerender) {
+  const [y, m] = view.month.split('-').map(Number);
+  const clubs = ctx.store.all('clubs');
+  const attendance = ctx.store.all('attendance');
+  const children = ctx.store.all('children');
+  const nowTime = toLocalDateTime(ctx.now()).slice(11);
+  const first = dateInMonth(view.month, 1);
+  const blanks = weekday(first) - 1;
+  const days = Array.from({ length: daysInMonth(y, m) }, (_, i) => dateInMonth(view.month, i + 1));
+  const shift = (n) => {
+    view.month = addMonths(view.month, n);
+    view.selected = monthOf(today) === view.month ? today : dateInMonth(view.month, 1);
+    view.monday = startOfWeek(view.selected);
+    rerender();
+  };
+  const cell = (date) => {
+    const lessons = lessonsOn(date, { clubs, attendance, children }).filter((l) => !l.movedTo && l.status !== 'cancelled');
+    const kids = [...new Map(lessons.map((l) => [l.club.childId, ctx.store.get('children', l.club.childId)])).values()];
+    const unmarked = lessons.some((l) => needsMark(l, date, today, nowTime));
+    const names = kids.map((k) => k?.name).filter(Boolean).join(', ');
+    return h('button', {
+      type: 'button',
+      class: ['week__day', 'month__day', date === view.selected ? 'is-on' : null, date === today ? 'is-today' : null, unmarked ? 'has-unmarked' : null],
+      'aria-pressed': date === view.selected ? 'true' : 'false',
+      'aria-label': `${formatDay(date)}${date === today ? ', сегодня' : ''}${lessons.length ? `, занятия: ${names}` : ''}${unmarked ? ', не отмечено посещение' : ''}`,
+      'data-date': date,
+      'data-lessons': String(lessons.length),
+      on: { click: () => { view.selected = date; view.monday = startOfWeek(date); rerender(); } },
+    }, h('span', { class: 'week__num', text: String(Number(date.slice(8))) }),
+    h('span', { class: 'month__dots', 'aria-hidden': 'true' }, kids.slice(0, 3).map((k) => childDot(k))));
+  };
+  return h('div', { class: 'week month', 'data-role': 'month' },
+    h('div', { class: 'week__head' },
+      h('button', { type: 'button', class: 'btn btn--ghost week__nav', 'aria-label': 'Предыдущий месяц', 'data-key': 'month-prev', on: { click: () => shift(-1) } }, '‹'),
+      h('p', { class: 'week__title', 'data-role': 'month-title', 'aria-live': 'polite', text: formatMonth(view.month) }),
+      h('button', { type: 'button', class: 'btn btn--ghost week__nav', 'aria-label': 'Следующий месяц', 'data-key': 'month-next', on: { click: () => shift(1) } }, '›'),
+    ),
+    h('div', { class: 'month__wd', 'aria-hidden': 'true' }, WEEKDAY_SHORT.map((d) => h('span', { text: d }))),
+    h('div', { class: 'week__days month__days', role: 'group', 'aria-label': 'Дни месяца' },
+      Array.from({ length: blanks }, () => h('span', { class: 'month__blank' })),
+      days.map(cell)),
+  );
+}
+
 function dayLessons(ctx, date, today) {
   const children = ctx.store.all('children');
   const lessons = lessonsOn(date, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance'), children });
@@ -185,7 +245,8 @@ export function renderLessons(ctx) {
     h('div', { class: 'screen__head' },
       h('h1', { class: 'screen__title', text: 'Занятия' }),
       h('button', { type: 'button', class: 'btn btn--primary', 'data-key': 'add-club', on: { click: () => openClubForm(ctx) } }, '+ Кружок')),
-    weekStrip(ctx, today, rerender),
+    modeSwitch(rerender),
+    view.mode === 'month' ? monthGrid(ctx, today, rerender) : weekStrip(ctx, today, rerender),
     h('section', { class: 'block', 'aria-labelledby': 'sec-day' },
       h('h2', { class: 'block__title', id: 'sec-day', 'data-role': 'day-title', text: view.selected === today ? `Сегодня, ${formatDay(view.selected)}` : `${WEEKDAY_FULL[weekday(view.selected) - 1]}, ${formatDay(view.selected)}` }),
       dayLessons(ctx, view.selected, today)),

@@ -574,6 +574,49 @@ test('решение 106: болезнь ребёнка через «Ещё» �
   });
 });
 
+test('решение 107: вид «Месяц» — точки детей, неотмеченные дни, нажатие открывает день, листание месяцев, возврат к неделе', async () => {
+  await withApp({}, async (app) => {
+    const { page } = app;
+    await addChild(page);
+    await openLessons(page);
+    await createClubViaForm(page, { title: 'Шахматы', price: '4000', payDay: 5, start: '2026-11-03', days: [[2, '17:00'], [4, '17:00']] });
+    await page.getByRole('button', { name: 'Месяц', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Месяц', exact: true }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await text(page.locator('[data-role=month-title]')), 'Ноябрь 2026');
+    assert.equal(await page.locator('.month__blank').count(), 6, '1 ноября 2026 — воскресенье');
+    assert.equal(await page.locator('.month__day').count(), 30);
+    const day = (d) => page.locator(`.month__day[data-date="${d}"]`);
+    assert.equal(await day('2026-11-24').locator('.child-dot').count(), 1, 'вторник — занятие Маши');
+    assert.equal(await day('2026-11-25').locator('.child-dot').count(), 0);
+    assert.equal(await day('2026-11-02').locator('.child-dot').count(), 0, 'до начала кружка');
+    assert.equal(await day('2026-11-24').evaluate((el) => el.classList.contains('has-unmarked')), true);
+    assert.equal(await day('2026-11-26').evaluate((el) => el.classList.contains('is-today') && el.classList.contains('is-on')), true);
+    assert.match(await day('2026-11-24').getAttribute('aria-label'), /24 ноября.*занятия: Маша.*не отмечено/);
+
+    await day('2026-11-24').click();
+    assert.equal(await day('2026-11-24').getAttribute('aria-pressed'), 'true');
+    const list = page.locator('[data-role=day-lessons]');
+    assert.equal(await text(list.locator('.row__title')), 'Шахматы');
+    await mark(page, 'Шахматы', 'Был').click();
+    assert.equal(await day('2026-11-24').evaluate((el) => el.classList.contains('has-unmarked')), false, 'после отметки метка пропала');
+    assert.equal(await page.getByRole('button', { name: 'Месяц', exact: true }).getAttribute('aria-pressed'), 'true', 'вид сохраняется');
+
+    await page.getByRole('button', { name: 'Следующий месяц' }).click();
+    assert.equal(await text(page.locator('[data-role=month-title]')), 'Декабрь 2026');
+    assert.equal(await page.locator('.month__day.is-on').getAttribute('data-date'), '2026-12-01');
+    assert.equal(await page.locator('.month__blank').count(), 1);
+    await page.getByRole('button', { name: 'Предыдущий месяц' }).click();
+    await page.getByRole('button', { name: 'Предыдущий месяц' }).click();
+    assert.equal(await text(page.locator('[data-role=month-title]')), 'Октябрь 2026');
+    assert.equal(await page.locator('.month__day .child-dot').count(), 0, 'в октябре кружок ещё не начался');
+
+    await page.getByRole('button', { name: 'Неделя', exact: true }).click();
+    assert.equal(await page.locator('[data-role=month]').count(), 0);
+    assert.equal(await page.locator('.week__day.is-on').getAttribute('data-date'), '2026-10-01', 'неделя с выбранным днём');
+    await assertClean(app);
+  });
+});
+
 for (const width of WIDTHS) {
   test(`ширина ${width} px: неделя, кружки, окно, форма, подтверждение — элементы ≥ 44 px, без горизонтальной прокрутки`, async () => {
     await withApp({ width, height: 800 }, async (app) => {
@@ -588,6 +631,9 @@ for (const width of WIDTHS) {
         assert.equal(await hasHorizontalScroll(page), false, where);
       };
       await check('экран');
+      await page.getByRole('button', { name: 'Месяц', exact: true }).click();
+      await check('месяц');
+      await page.getByRole('button', { name: 'Неделя', exact: true }).click();
       await page.locator('[data-role=clubs] .row').first().click();
       await check('окно кружка');
       await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();

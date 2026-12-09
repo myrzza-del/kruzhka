@@ -491,3 +491,12 @@ details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
 .breaks__title { margin: 0 0 8px; font-size: 1rem; }
 .row--break { background: var(--surface); }
 .row--break .row__main { margin: 0; color: var(--muted); font-weight: 600; }
+
+/* Решение 107: вид «Месяц». */
+.mode-switch { margin-top: 4px; }
+.month__wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: 0.8125rem; color: var(--muted); }
+.month__days { gap: 3px; }
+.month__day { min-height: 52px; min-width: 0; padding: 4px 0; align-content: start; gap: 2px; }
+.month__dots { display: flex; justify-content: center; gap: 2px; min-height: 8px; }
+.month__dots .child-dot { width: 7px; height: 7px; margin: 0; }
+.month__day.is-on .month__dots .child-dot { box-shadow: 0 0 0 1.5px var(--primary-text); }
