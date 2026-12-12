@@ -103,3 +103,23 @@ test('адаптер Capacitor: виджет через плагин KruzhkaWidg
   assert.deepEqual(calls, [{ data: '{"v":1}' }]);
   assert.equal(createCapacitorPlatform({ Plugins: base }).widget, null);
 });
+
+test('решение 110: текст состояния виджета в «Ещё»', async () => {
+  const { widgetStatusText } = await import('../../web/js/screens/widgetBlock.js');
+  assert.equal(widgetStatusText({ registered: false, pinSupported: true, placed: 0 }), 'Android не видит виджет приложения');
+  assert.equal(widgetStatusText({ registered: true, pinSupported: true, placed: 0 }), 'На экране виджета нет');
+  assert.equal(widgetStatusText({ registered: true, pinSupported: false, placed: 1 }), 'На экране: 1');
+  assert.equal(widgetStatusText(null), '');
+});
+
+test('решение 110: адаптер — status и pin идут в плагин KruzhkaWidget', async () => {
+  const calls = [];
+  const plugin = () => ({ addListener() {} });
+  const base = { Preferences: plugin(), LocalNotifications: plugin(), App: plugin(), Share: plugin(), Filesystem: plugin(), AppLauncher: plugin() };
+  const p = createCapacitorPlatform({ Plugins: { ...base, KruzhkaWidget: {
+    update: async () => {}, status: async () => { calls.push('status'); return { registered: true, pinSupported: true, placed: 0 }; }, pin: async () => { calls.push('pin'); return { requested: true }; },
+  } } });
+  assert.deepEqual(await p.widget.status(), { registered: true, pinSupported: true, placed: 0 });
+  assert.deepEqual(await p.widget.pin(), { requested: true });
+  assert.deepEqual(calls, ['status', 'pin']);
+});

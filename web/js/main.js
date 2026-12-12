@@ -129,6 +129,14 @@ async function start() {
     openPaymentDetails(ctx, paymentId);
   });
 
+  // Решение 112: нажатие на виджет открывает Главную, даже если приложение было свёрнуто
+  // на другом разделе или с открытым окном.
+  platform.widget?.onOpen?.((tab) => {
+    if (!main.isConnected) return;
+    closeAllLayers();
+    showTab(tab);
+  });
+
   // Смена дня, пока приложение открыто (например, после полуночи): досоздать
   // автоплатежи, перепланировать напоминания и обновить экран.
   let lastDay = ctx.today();

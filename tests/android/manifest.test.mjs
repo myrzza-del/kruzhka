@@ -78,11 +78,11 @@ test('без usesCleartextTraffic и без своей сетевой полит
   assert.equal(appAttr('networkSecurityConfig'), null);
 });
 
-test('наружу открыт только экран запуска; остальные компоненты закрыты', () => {
+test('наружу открыты только экран запуска и виджет (решение 109); остальные компоненты закрыты', () => {
   const list = components();
   assert.ok(list.length > 0, 'компоненты найдены');
   const open = list.filter((c) => isTrue(c.exported));
-  assert.deepEqual(open.map((c) => c.name), ['ru.kruzhka.app.MainActivity']);
+  assert.deepEqual(open.map((c) => c.name).sort(), ['ru.kruzhka.app.LessonsWidget', 'ru.kruzhka.app.MainActivity']);
   // Компонент без exported и с intent-filter на targetSdk 31+ собрать нельзя; без
   // intent-filter он закрыт по умолчанию. Проверяем, что таких «неявных» нет с фильтрами.
   for (const c of list) {
@@ -115,12 +115,19 @@ test('ContextCompat.registerReceiver вызывает только плагин 
   }
 });
 
-test('решение 108: виджет «Занятия на сегодня» — закрытый приёмник с описанием виджета', () => {
-  const w = components().find((c) => c.name === 'ru.kruzhka.app.LessonsWidget');
+test('решения 108–109: виджет открыт для оболочки, но принимает только APPWIDGET_UPDATE; нажатия — в закрытый приёмник', () => {
+  const list = components();
+  const w = list.find((c) => c.name === 'ru.kruzhka.app.LessonsWidget');
   assert.ok(w, 'приёмник виджета есть');
   assert.equal(w.kind, 'receiver');
-  assert.equal(isTrue(w.exported), false, 'наружу не открыт');
+  assert.equal(isTrue(w.exported), true, 'иначе MagicOS не показывает виджет в списке');
   assert.equal(w.intentFilter, true);
-  assert.match(tree, /android\.appwidget\.action\.APPWIDGET_UPDATE/);
-  assert.match(tree, /android\.appwidget\.provider/);
+  const start = tree.indexOf('ru.kruzhka.app.LessonsWidget');
+  const block = tree.slice(start, tree.indexOf('E: receiver', start));
+  assert.deepEqual([...block.matchAll(/E: action[\s\S]*?android:name\([^)]*\)="([^"]+)"/g)].map((m) => m[1]), ['android.appwidget.action.APPWIDGET_UPDATE']);
+  assert.match(block, /android\.appwidget\.provider/);
+  const a = list.find((c) => c.name === 'ru.kruzhka.app.WidgetActionReceiver');
+  assert.ok(a, 'приёмник нажатий есть');
+  assert.equal(isTrue(a.exported), false);
+  assert.equal(a.intentFilter, false);
 });

@@ -13,6 +13,8 @@ import { openChildForm } from './childForm.js';
 import { renderDataBlocks } from './dataBlocks.js';
 import { openInstitutionForm } from './institutionForm.js';
 import { openReminderSettings, remindersSummary } from './reminderSettings.js';
+import { widgetBlock } from './widgetBlock.js';
+import { openHelp } from './help.js';
 import { childDot, childTone } from './childColor.js';
 
 /** Текст подтверждения архивирования ребёнка. */
@@ -126,6 +128,15 @@ export function renderMore(ctx) {
         key: 'reminder-settings',
         data: { 'data-role': 'reminder-settings' },
         onClick: () => openReminderSettings(ctx),
+      }))),
+    widgetBlock(ctx),
+    block('sec-help', 'Помощь', null, null,
+      h('ul', { class: 'list' }, rowButton({
+        title: 'Как пользоваться Кружкой',
+        meta: 'Вопросы и ответы по разделам',
+        key: 'help',
+        data: { 'data-role': 'help-open' },
+        onClick: () => openHelp(ctx),
       }))),
     renderDataBlocks(ctx),
   );

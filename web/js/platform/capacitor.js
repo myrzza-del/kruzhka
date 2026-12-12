@@ -202,7 +202,17 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
     },
 
     /** Виджет «Занятия на сегодня» (решение 108); null, если оболочка его не знает. */
-    widget: Widget ? { update: (data) => Widget.update({ data }) } : null,
+    widget: Widget ? {
+      update: (data) => Widget.update({ data }),
+      /** Решение 110: { registered, pinSupported, placed } — для «Ещё» → «Виджет». */
+      status: () => Widget.status(),
+      /** Просит оболочку поставить виджет: { requested }. */
+      pin: () => Widget.pin(),
+      /** Решение 112: нажатие на виджет — fn('home'). Событие сохраняется до подписки. */
+      onOpen(fn) {
+        Widget.addListener('open', (e) => { if (e?.tab === 'home') fn('home'); });
+      },
+    } : null,
 
     exitApp() {
       return App.exitApp();

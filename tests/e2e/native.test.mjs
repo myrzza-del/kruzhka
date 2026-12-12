@@ -21,7 +21,7 @@ after(async () => {
 
 const ANDROID_UA = (v) => `Mozilla/5.0 (Linux; Android ${v}; HONOR) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36`;
 
-async function openNative({ onboarded = true, permission = 'prompt', time = '2026-11-26T07:00:00Z', android = 17, openCompleted = true, shareError = null } = {}) {
+async function openNative({ onboarded = true, permission = 'prompt', time = '2026-11-26T07:00:00Z', android = 17, openCompleted = true, shareError = null, widget = {} } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', timezoneId: 'Europe/Moscow', userAgent: ANDROID_UA(android) });
   if (onboarded) {
     const { emptyState } = await import('../../web/js/data/schema.js');
@@ -31,7 +31,7 @@ async function openNative({ onboarded = true, permission = 'prompt', time = '202
       if (localStorage.getItem('native:data') === null) localStorage.setItem('native:data', json);
     }, JSON.stringify(state));
   }
-  await context.addInitScript(installFakeAndroid, { permission, openCompleted, shareError });
+  await context.addInitScript(installFakeAndroid, { permission, openCompleted, shareError, widget });
   await context.addInitScript({ content: await capacitorInjection() });
   const page = await context.newPage();
   const log = { errors: [], external: [] };
@@ -361,6 +361,57 @@ test('решение 108: виджет получает занятия чере�
     assert.equal((await calls(page, 'update')).length, before, 'те же данные повторно не передаются');
     assert.deepEqual(log.errors, []);
     assert.deepEqual(log.external, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('решение 110: «Ещё» → «Виджет» — состояние и кнопка «Добавить»: запрос системе или подсказка, если оболочка не умеет', async () => {
+  for (const [widget, check] of [
+    [{}, async (page) => {
+      assert.equal(plain(await page.locator('[data-role=widget-status]').textContent()), 'На экране виджета нет');
+      await page.locator('[data-role=widget-add]').click();
+      await page.locator('.toast', { hasText: 'Подтвердите добавление на экране телефона' }).waitFor();
+      assert.equal((await calls(page, 'pin')).length, 1);
+    }],
+    [{ pinSupported: false, registered: false }, async (page) => {
+      assert.equal(plain(await page.locator('[data-role=widget-status]').textContent()), 'Android не видит виджет приложения');
+      await page.locator('[data-role=widget-add]').click();
+      const sheet = page.getByRole('dialog', { name: 'Добавить виджет' });
+      assert.match(plain(await sheet.locator('[data-role=widget-manual]').textContent()), /«Виджеты» → «Кружка»/);
+      assert.equal(plain(await sheet.locator('[data-role=widget-diag]').textContent()), 'Для разработчика. Android не видит виджет приложения. Запрос на добавление не поддерживается.');
+    }],
+    [{ placed: 2 }, async (page) => {
+      assert.equal(plain(await page.locator('[data-role=widget-status]').textContent()), 'На экране: 2');
+    }],
+  ]) {
+    const { context, page, log } = await openNative({ widget });
+    try {
+      await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+      await page.locator('[data-role=widget-status]').filter({ hasNotText: 'Проверяю' }).waitFor();
+      await check(page);
+      assert.deepEqual(log.errors, []);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('решение 112: нажатие на виджет при свёрнутом приложении — Главная, открытые окна закрываются', async () => {
+  const { context, page, log } = await openNative();
+  try {
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    await page.locator('[data-role=help-open]').click();
+    await page.getByRole('dialog', { name: 'Помощь' }).waitFor();
+    assert.equal(await page.evaluate(() => window.__native.listenerCount('open')), 1, 'приложение подписано на событие виджета');
+    await page.evaluate(() => window.__native.emit('open', { tab: 'home' }));
+    await page.locator('[data-screen=home]').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.equal(await page.locator('.tabbar [aria-current=page]').textContent(), 'Главная');
+    await page.evaluate(() => window.__native.emit('open', { tab: 'payments' }));
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('.tabbar [aria-current=page]').textContent(), 'Главная', 'чужие значения не принимаются');
+    assert.deepEqual(log.errors, []);
   } finally {
     await context.close();
   }

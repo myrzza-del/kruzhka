@@ -27,6 +27,11 @@ import org.json.JSONObject;
  * нажатие на имя переключает ребёнка, нажатие на остальное открывает приложение.
  * Данные приходят из приложения (WidgetPlugin) на 14 дней вперёд; сегодняшний день
  * виджет выбирает сам. Сети и разрешений не нужно.
+ *
+ * Приёмник открыт (exported="true") — иначе часть оболочек, в том числе на телефоне
+ * владельца (MagicOS), не показывает виджет в списке (решение 109). Поэтому здесь
+ * обрабатываются только системные события виджета; нажатие на имя ребёнка приходит
+ * в закрытый WidgetActionReceiver.
  */
 public class LessonsWidget extends AppWidgetProvider {
     static final String PREFS = "kruzhka_widget";
@@ -47,12 +52,8 @@ public class LessonsWidget extends AppWidgetProvider {
         scheduleMidnight(context, mgr.getAppWidgetIds(new ComponentName(context, LessonsWidget.class)));
     }
 
-    @Override
-    public void onReceive(Context context, Intent intent) {
-        super.onReceive(context, intent);
-        if (!ACTION_NEXT_CHILD.equals(intent.getAction())) return;
-        int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
-        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+    /** Нажатие на имя ребёнка (из WidgetActionReceiver): следующий ребёнок по кругу. */
+    static void nextChild(Context context, int id) {
         SharedPreferences prefs = prefs(context);
         List<WidgetModel.Child> children = children(readData(prefs));
         String next = WidgetModel.next(prefs.getString(selKey(id), WidgetModel.ALL), children);
@@ -147,14 +148,16 @@ public class LessonsWidget extends AppWidgetProvider {
             views.setViewVisibility(R.id.widget_child, View.VISIBLE);
             views.setTextViewText(R.id.widget_child, label);
             views.setContentDescription(R.id.widget_child, "Ребёнок: " + label + ". Нажмите, чтобы выбрать другого");
-            Intent next = new Intent(context, LessonsWidget.class)
+            Intent next = new Intent(context, WidgetActionReceiver.class)
                 .setAction(ACTION_NEXT_CHILD)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
             views.setOnClickPendingIntent(R.id.widget_child, PendingIntent.getBroadcast(
                 context, id, next, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
 
-        Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent open = new Intent(context, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(WidgetPlugin.EXTRA_OPEN, "home");
         views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(
             context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         mgr.updateAppWidget(id, views);

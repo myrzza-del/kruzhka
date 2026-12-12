@@ -303,3 +303,48 @@ describe('решение 92: выбор цвета ребёнка', () => {
     });
   });
 });
+
+describe('решение 111: «Помощь»', () => {
+  test('вопросы по разделам, ответ раскрывается, кнопка открывает вкладку; «Назад» закрывает окно', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await openMore(page);
+      assert.equal(await page.locator('#sec-widget').count(), 0, 'в браузере блока «Виджет» нет');
+      await page.locator('[data-role=help-open]').click();
+      const help = page.getByRole('dialog', { name: 'Помощь' });
+      assert.deepEqual(await help.locator('.help__title').allTextContents(), ['Начало', 'Оплаты', 'Кружки и занятия', 'Дети', 'Напоминания и виджет', 'Данные']);
+      const item = help.locator('details', { hasText: 'Как перенести одно занятие?' });
+      assert.equal(await item.locator('.help__a').isVisible(), false, 'ответ свёрнут');
+      await item.locator('summary').click();
+      assert.match(await text(item.locator('.help__a')), /У занятия нажмите «Перенести»/);
+      await help.getByRole('button', { name: 'Закрыть' }).click();
+      assert.equal(await help.count(), 0, 'кнопка «Закрыть» внизу (решение 112)');
+      await page.locator('[data-role=help-open]').click();
+      await page.keyboard.press('Escape');
+      assert.equal(await help.count(), 0);
+      await page.locator('[data-role=help-open]').click();
+      const again = page.getByRole('dialog', { name: 'Помощь' });
+      const pay = again.locator('details', { hasText: 'Как добавить платёж?' });
+      await pay.locator('summary').click();
+      await pay.getByRole('button', { name: 'Открыть «Оплаты»' }).click();
+      await page.locator('[data-screen=payments]').waitFor();
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      assert.equal(await page.locator('.tabbar [aria-current=page]').textContent(), 'Оплаты');
+      await assertClean(app);
+    });
+  });
+
+  for (const width of WIDTHS) {
+    test(`ширина ${width} px: окно «Помощь» со всеми раскрытыми ответами — элементы ≥ 44 px, без прокрутки вбок`, async () => {
+      await withApp({ width, height: 800 }, async (app) => {
+        const { page } = app;
+        await openMore(page);
+        await page.locator('[data-role=help-open]').click();
+        await page.locator('dialog[open] details').evaluateAll((els) => els.forEach((d) => { d.open = true; }));
+        assert.deepEqual(await smallTapTargets(page), []);
+        assert.equal(await hasHorizontalScroll(page), false);
+        await assertClean(app);
+      });
+    });
+  }
+});

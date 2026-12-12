@@ -69,7 +69,8 @@ ${list.map((m) => `t['${m}'] = function(_options) {\nreturn w.Capacitor.nativePr
  * Подставной Android: отвечает на сообщения моста. Выполняется в странице.
  * window.__native: calls, pending, emit(event, data), listenerCount(event), setPermission(p).
  */
-export function installFakeAndroid({ permission = 'prompt', openCompleted = true, shareError = null }) {
+export function installFakeAndroid({ permission = 'prompt', openCompleted = true, shareError = null, widget: widgetState = {} }) {
+  const widget = { registered: true, pinSupported: true, placed: 0, ...widgetState };
   const calls = [];
   const listeners = {};
   const pending = new Map();
@@ -106,7 +107,11 @@ export function installFakeAndroid({ permission = 'prompt', openCompleted = true
       deleteFile: () => ({}),
     },
     AppLauncher: { openUrl: () => ({ completed: openCompleted }) },
-    KruzhkaWidget: { update: () => ({}) },
+    KruzhkaWidget: {
+      update: () => ({}),
+      status: () => ({ ...widget, placed: widget.placed }),
+      pin: () => { if (!widget.pinSupported) return { requested: false }; widget.placed += 1; return { requested: true }; },
+    },
   };
   window.androidBridge = {
     postMessage(json) {

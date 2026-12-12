@@ -500,3 +500,14 @@ details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
 .month__dots { display: flex; justify-content: center; gap: 2px; min-height: 8px; }
 .month__dots .child-dot { width: 7px; height: 7px; margin: 0; }
 .month__day.is-on .month__dots .child-dot { box-shadow: 0 0 0 1.5px var(--primary-text); }
+
+/* Решение 111: «Помощь». */
+.help__group + .help__group { margin-top: 16px; }
+.help__title { font-size: 1rem; margin: 0 0 8px; }
+.help__item { border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; background: var(--surface); }
+.help__q { min-height: var(--tap); padding: 10px 14px; display: flex; align-items: center; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.help__q::-webkit-details-marker { display: none; }
+.help__q::after { content: '▾'; margin-left: auto; padding-left: 12px; color: var(--muted); }
+.help__item[open] > .help__q::after { content: '▴'; }
+.help__a { padding: 0 14px 12px; }
+.help__a p { margin: 0 0 8px; }
