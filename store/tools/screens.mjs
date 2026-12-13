@@ -81,7 +81,7 @@ const settle = (page) => page.waitForTimeout(400);
 const SHOTS = [
   { file: '1-home', title: 'Все платежи и кружки\nдетей в одном месте', sub: 'Что оплатить, что сегодня в расписании и итог месяца',
     take: async (page) => { await tab(page, 'Главная'); } },
-  { file: '2-payments', title: 'Ни одного забытого\nплатежа', sub: 'Сроки, суммы и оплаченное — по каждому ребёнку',
+  { file: '2-payments', title: 'Все платежи\nпод контролем', sub: 'Сроки, суммы и оплаченное — по каждому ребёнку',
     take: async (page) => { await tab(page, 'Оплаты'); } },
   { file: '3-lessons', title: 'Посещения —\nв одно касание', sub: 'Был, не был или отменено. Перенос занятия на другой день',
     take: async (page) => { await tab(page, 'Занятия'); } },
@@ -89,8 +89,10 @@ const SHOTS = [
     take: async (page) => { await tab(page, 'Занятия'); await page.getByRole('button', { name: 'Месяц', exact: true }).click(); } },
   { file: '5-club', title: 'Абонемент, пакет\nили оплата по итогам', sub: 'Кружка считает, сколько занятий осталось',
     take: async (page) => { await tab(page, 'Занятия'); await page.locator('[data-role=clubs] .row', { hasText: 'Английский' }).click(); } },
-  { file: '6-reminders', title: 'Напомнит об оплате\nвовремя', sub: 'За 3 дня, за день и в день оплаты — в удобное время',
-    take: async (page) => { await tab(page, 'Ещё'); await page.locator('[data-role=reminder-settings]').click(); } },
+  { file: '6-reminders', title: 'Напомнит\nоб оплате', sub: 'За 3 дня, за день и в день оплаты — в удобное время',
+    height: 'sheet', take: async (page) => { await tab(page, 'Ещё'); await page.locator('[data-role=reminder-settings]').click(); } },
+  { file: '8-share', title: 'Расписание —\nбабушке в мессенджер', sub: 'Картинка с занятиями недели в одно касание',
+    take: async (page) => { await tab(page, 'Занятия'); await page.getByRole('button', { name: 'Отправить расписание недели' }).click(); } },
 ];
 
 const PRIVACY = { file: '7-privacy', title: 'Без рекламы\nи регистрации', sub: 'Данные хранятся только на вашем телефоне' };
@@ -98,13 +100,15 @@ const PRIVACY = { file: '7-privacy', title: 'Без рекламы\nи реги�
 /** Кадр 1080×1920: подпись сверху, экран приложения снизу. */
 async function compose(browser, shot) {
   const img = (await readFile(`${RAW}${shot.file}.png`)).toString('base64');
+  // Телефон в рамке по высоте помещается в кадр: высокий экран — телефон уже.
+  const w = Math.min(276, Math.floor(((640 - 162 - 22) * 360) / (shot.rawHeight ?? 600)));
   const html = `<!doctype html><meta charset="utf-8"><style>
     html,body{margin:0;width:360px;height:640px;overflow:hidden;background:#1f5fa6;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
     .cap{height:150px;box-sizing:border-box;padding:26px 22px 0;color:#fff;text-align:center}
     h1{margin:0;font-size:25px;line-height:1.18;font-weight:800;white-space:pre-line;letter-spacing:-0.2px}
     p{margin:10px 0 0;font-size:13.5px;line-height:1.35;opacity:.92}
-    .phone{position:absolute;left:50%;top:162px;transform:translateX(-50%);width:276px;padding:8px;background:#0f1b2d;border-radius:30px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
-    .phone img{display:block;width:276px;border-radius:22px}
+    .phone{position:absolute;left:50%;top:162px;transform:translateX(-50%);width:${w}px;padding:8px;background:#0f1b2d;border-radius:30px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+    .phone img{display:block;width:${w}px;border-radius:22px}
   </style><div class="cap"><h1></h1><p></p></div><div class="phone"><img src="data:image/png;base64,${img}"></div>`;
   const context = await browser.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3 });
   const page = await context.newPage();
@@ -127,8 +131,16 @@ try {
   await app.page.locator('.tabbar').waitFor();
   for (const shot of SHOTS) {
     await app.page.keyboard.press('Escape');
+    await app.page.setViewportSize({ width: 360, height: 600 });
     await shot.take(app.page);
     await settle(app.page);
+    if (shot.height === 'sheet') {
+      // Шторка целиком (замечание владельца): экран выше на высоту шторки и запас сверху.
+      const h = await app.page.locator('dialog[open]').evaluate((d) => d.scrollHeight);
+      await app.page.setViewportSize({ width: 360, height: Math.max(600, Math.ceil(h) + 90) });
+      await settle(app.page);
+    }
+    shot.rawHeight = app.page.viewportSize().height;
     await app.page.screenshot({ path: `${RAW}${shot.file}.png` });
   }
   report.push(`ошибки страницы: ${JSON.stringify(app.errors)}`);
@@ -140,7 +152,7 @@ try {
   await fresh.context.close();
 
   for (const shot of [...SHOTS, PRIVACY]) await compose(browser, shot);
-  await writeFile(`${OUT}README.txt`, 'Кадры 1080×1920 для RuStore. Пересобрать: node store/tools/screens.mjs\nraw/ — исходные экраны приложения (360×600, масштаб 3).\n');
+  await writeFile(`${OUT}README.txt`, 'Кадры 1080×1920 для RuStore. Пересобрать: node store/tools/screens.mjs\nraw/ — исходные экраны приложения (ширина 360, масштаб 3).\n');
 } finally {
   await browser.close();
   await server.close();
