@@ -58,7 +58,7 @@ cd /d C:\kruzhka-key
 
 ### Вариант А (проще): подписать готовые файлы от Claude
 
-Claude присылает два неподписанных файла:
+Claude может прислать два неподписанных файла (собраны командой `npm run android:release:check`, только для проверок):
 - `app-release-unsigned.apk` — для установки на телефон и для RuStore;
 - `app-release.aab` — если RuStore попросит формат AAB.
 
@@ -83,20 +83,25 @@ certutil -hashfile app-release.aab SHA256
 
 Пароль программы спросят сами — вводите его только в своей командной строке.
 
-### Вариант Б: собрать подписанный релиз из проекта
+### Вариант Б (основной): собрать подписанный релиз из проекта
 
-Если проект собран у вас на компьютере (Node.js, Android SDK): создайте рядом с `android\build.gradle`
-файл `android\keystore.properties`. В пути к ключу используйте прямые слэши `/`
-(обратный слэш `\` в этом файле означает спецсимвол):
+Нужно, чтобы проект собирался у вас на компьютере (Node.js, Android SDK).
+
+1. Скопируйте `android\keystore.properties.example` в `android\keystore.properties`.
+2. Положите ключ `kruzhka-release.jks` в папку `android` (или оставьте в `C:\kruzhka-key`).
+3. Заполните файл. Пути пишите с прямыми слэшами `/`: обратный слэш `\` в этом файле означает спецсимвол.
+   Относительный путь считается от папки `android`.
 
 ```
-storeFile=C:/kruzhka-key/kruzhka-release.jks
+storeFile=kruzhka-release.jks
 storePassword=ВАШ_ПАРОЛЬ
 keyAlias=kruzhka
 keyPassword=ВАШ_ПАРОЛЬ
 ```
 
-(`storePassword` и `keyPassword` — один и тот же пароль из шага 2.) Затем в папке проекта:
+(или `storeFile=C:/kruzhka-key/kruzhka-release.jks`; `storePassword` и `keyPassword` — один и тот же пароль из шага 2.)
+
+Затем в папке проекта:
 
 ```
 npm ci
@@ -107,7 +112,17 @@ gradlew.bat assembleRelease bundleRelease
 
 (`npm run android:release` в Windows не подойдёт — он рассчитан на Linux и macOS.) Подписанные файлы появятся в
 `android\app\build\outputs\apk\release\app-release.apk` и `android\app\build\outputs\bundle\release\app-release.aab`.
-Файл `keystore.properties` в git не попадёт.
+
+Если файла `keystore.properties` нет, сборка остановится с сообщением
+«Создайте keystore.properties по образцу keystore.properties.example»: релиз никогда не подписывается
+debug-ключом. Пустые поля и неверный путь к ключу сборка тоже назовёт, но значения из файла не покажет.
+Файлы `keystore.properties` и `*.jks` в git не попадут (`.gitignore`); проверить можно так:
+
+```
+git check-ignore android/keystore.properties android/kruzhka-release.jks
+```
+
+Команда должна вывести обе строки.
 
 ## 4. Проверить подпись
 

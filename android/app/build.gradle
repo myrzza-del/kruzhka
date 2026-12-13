@@ -1,14 +1,21 @@
 apply plugin: 'com.android.application'
 
-// Подпись релизной сборки (F2, шаг 7). Ключ и пароли — только у владельца:
-// файл android/keystore.properties создаётся на его компьютере и в репозиторий
-// не попадает (.gitignore). Без файла собирается неподписанный релиз.
+// Подпись релизной сборки. Ключ и пароли — только у владельца: файл
+// android/keystore.properties создаётся на его компьютере по образцу
+// keystore.properties.example и в репозиторий не попадает (.gitignore).
+// Без этого файла release-сборка останавливается: подписывать релиз
+// debug-ключом нельзя. Значения из файла нигде не выводятся.
 // Инструкция: android/SIGNING.md.
 def keystorePropertiesFile = rootProject.file('keystore.properties')
 def keystoreProperties = new Properties()
-if (keystorePropertiesFile.exists()) {
+def hasKeystore = keystorePropertiesFile.exists()
+if (hasKeystore) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
+// Только для проверок в облаке (решение 115): -Pkruzhka.unsignedCheck=true
+// собирает НЕподписанный app-release-unsigned.apk, чтобы проверить minify и
+// манифест без ключа. Такой файл нельзя установить или загрузить в магазин.
+def unsignedCheck = project.hasProperty('kruzhka.unsignedCheck')
 
 android {
     namespace = "ru.kruzhka.app"
@@ -27,25 +34,47 @@ android {
         }
     }
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (hasKeystore) {
             release {
-                storeFile file(keystoreProperties['storeFile'])
-                storePassword keystoreProperties['storePassword']
-                keyAlias keystoreProperties['keyAlias']
-                keyPassword keystoreProperties['keyPassword']
+                storeFile rootProject.file(keystoreProperties.getProperty('storeFile', '').trim() ?: 'keystore-not-set')
+                storePassword keystoreProperties.getProperty('storePassword', '')
+                keyAlias keystoreProperties.getProperty('keyAlias', '')
+                keyPassword keystoreProperties.getProperty('keyPassword', '')
             }
         }
     }
     buildTypes {
         release {
             debuggable false
-            minifyEnabled false
-            shrinkResources false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            if (keystorePropertiesFile.exists()) {
+            // R8: сжатие кода и удаление неиспользуемых ресурсов (решение 115).
+            // Правила для плагинов Capacitor приходят из самой библиотеки.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Без keystore.properties подпись не назначается вовсе (не debug-ключ),
+            // а сборку останавливает проверка ниже.
+            if (hasKeystore) {
                 signingConfig signingConfigs.release
             }
         }
+    }
+}
+
+// Останавливает release-сборку без файла подписи или с пустыми полями.
+// В сообщениях — только имена полей, без значений.
+gradle.taskGraph.whenReady { graph ->
+    def releaseTasks = ['packageRelease', 'packageReleaseBundle', 'signReleaseBundle', 'installRelease']
+    def wantsRelease = releaseTasks.any { graph.hasTask("${project.path}:${it}") }
+    if (!wantsRelease || unsignedCheck) return
+    if (!hasKeystore) {
+        throw new GradleException('Создайте keystore.properties по образцу keystore.properties.example (папка android). Подробно: android/SIGNING.md')
+    }
+    def empty = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].findAll { !keystoreProperties.getProperty(it, '').trim() }
+    if (empty) {
+        throw new GradleException("В keystore.properties не заполнены поля: ${empty.join(', ')}. Образец: keystore.properties.example")
+    }
+    if (!rootProject.file(keystoreProperties.getProperty('storeFile').trim()).exists()) {
+        throw new GradleException('Файл ключа, указанный в storeFile (keystore.properties), не найден. Проверьте путь; в Windows пишите прямые слэши /')
     }
 }
 

@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# «Кружка» (решение 115): классы приложения (виджет, плагин KruzhkaWidget,
+# приёмники из манифеста) не переименовываются и не удаляются — их ищут
+# по имени система Android и мост Capacitor.
+-keep class ru.kruzhka.app.** { *; }

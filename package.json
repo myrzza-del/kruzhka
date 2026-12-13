@@ -12,7 +12,8 @@
     "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug --no-daemon --max-workers=1",
     "test:android": "node --test \"tests/android/**/*.test.mjs\"",
     "icons": "node android/icon-src/generate.mjs",
-    "android:release": "npm run android:sync && cd android && ./gradlew assembleRelease bundleRelease --no-daemon --max-workers=1"
+    "android:release": "npm run android:sync && cd android && ./gradlew assembleRelease bundleRelease --no-daemon --max-workers=1",
+    "android:release:check": "npm run android:sync && cd android && ./gradlew assembleRelease bundleRelease -Pkruzhka.unsignedCheck=true --no-daemon --max-workers=1"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
