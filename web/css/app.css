@@ -207,7 +207,8 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .pay-card__title { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
 .pay-card__amount { margin: 0; font-size: 1.5rem; font-weight: 700; }
 .pay-card__due { margin: 0; }
-.pay-card__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+/* «Напоминание» — по ширине текста с полями, «Оплатить» занимает остальное (замечание к скриншотам). */
+.pay-card__actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
 
 .countdown { font-weight: 600; }
 .countdown.tone-warn { color: var(--warn); }
@@ -484,7 +485,8 @@ details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
 .row--lesson.is-off .row__time, .row--lesson.is-off .row__title { color: var(--muted); text-decoration: line-through; }
 .row--lesson .row__buttons + .row__buttons { margin-top: -4px; }
 .row__move { min-height: 44px; font-size: 0.9375rem; }
-.row--lesson .row__buttons .btn--toggle { flex: 1 1 0; min-width: 0; padding: 0 4px; white-space: nowrap; font-size: 0.9375rem; }
+/* Ширина — по тексту плюс поровну остатка: «Отменено» получает больше места, чем «Был». */
+.row--lesson .row__buttons .btn--toggle { flex: 1 1 auto; min-width: 0; padding: 0 8px; white-space: nowrap; font-size: 0.9375rem; }
 
 /* Решение 106: каникулы и болезни. */
 .breaks { margin-top: 16px; }
@@ -511,3 +513,7 @@ details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
 .help__item[open] > .help__q::after { content: '▴'; }
 .help__a { padding: 0 14px 12px; }
 .help__a p { margin: 0 0 8px; }
+
+/* Решение 113: «Отправить расписание недели», предпросмотр картинки. */
+.share-week { margin-top: 8px; }
+.share-preview { display: block; width: 100%; height: auto; margin: 8px 0 12px; border: 1px solid var(--border); border-radius: 12px; }

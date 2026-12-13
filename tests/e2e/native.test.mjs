@@ -416,3 +416,40 @@ test('решение 112: нажатие на виджет при свёрнут
     await context.close();
   }
 });
+
+test('решение 113: картинки «Поделиться» на «телефоне» — PNG во временной папке, текст со ссылкой на RuStore', async () => {
+  const { context, page, log } = await openNative({ time: '2026-12-16T07:00:00Z' });
+  try {
+    await page.evaluate(async () => {
+      const { getStore } = await import('./js/data/index.js');
+      const { createClub } = await import('./js/domain/actions.js');
+      const s = getStore();
+      const c = await s.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+      await s.transact((tx) => createClub(tx, { childId: c.id, title: 'Бассейн', payType: 'month', price: 350000, payDay: 17, startDate: '2026-11-02', schedule: [{ weekday: 3, time: '18:00' }] }, '2026-12-16'));
+      await s.transact((tx) => tx.create('payments', { title: 'Экскурсия', childId: c.id, category: 'one_time', amount: 80000, dueDate: '2026-12-17', cabinetUrl: 'https://pay.example.ru/kab' }));
+    });
+    await page.getByRole('button', { name: 'Занятия', exact: true }).click();
+    await page.getByRole('button', { name: 'Отправить расписание недели' }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Отправить', exact: true }).click();
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    const write = (await calls(page, 'writeFile')).at(-1).arg;
+    assert.equal(write.path, 'kruzhka-share-week-2026-12-14.png');
+    assert.equal(write.directory, 'CACHE');
+    assert.equal(write.encoding, undefined, 'двоичный файл: base64 без кодировки текста');
+    assert.ok(write.data.startsWith('iVBORw0KGgo'), 'PNG');
+    let share = (await calls(page, 'share')).at(-1).arg;
+    assert.deepEqual(share.files, ['file:///data/user/0/ru.kruzhka.app/cache/kruzhka-share-week-2026-12-14.png']);
+    assert.equal(share.text, 'Расписание на неделю, 14–20 декабря\n\nСобрано в Кружке: https://www.rustore.ru/catalog/app/ru.kruzhka.app');
+
+    await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
+    await page.locator('.row', { hasText: 'Экскурсия' }).first().click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Переслать' }).click();
+    await page.waitForFunction(() => window.__native.calls.filter((c) => c.method === 'share').length === 2);
+    share = (await calls(page, 'share')).at(-1).arg;
+    assert.equal(plain(share.text).replace(/ /g, ' '), 'Завтра оплата: Экскурсия — 800 ₽, до 17 декабря (чт)\nКабинет оплаты: https://pay.example.ru/kab\n\nСобрано в Кружке: https://www.rustore.ru/catalog/app/ru.kruzhka.app');
+    assert.deepEqual(log.errors, []);
+    assert.deepEqual(log.external, []);
+  } finally {
+    await context.close();
+  }
+});

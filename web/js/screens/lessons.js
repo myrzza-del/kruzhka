@@ -5,6 +5,7 @@ import { addDays, addMonths, daysInMonth, dateInMonth, monthOf, startOfWeek, toL
 import { formatMoney } from '../core/money.js';
 import { addPackage, archiveClub, previewArchiveClub } from '../domain/actions.js';
 import { attendanceControls } from './attendance.js';
+import { openShareWeek } from './shareSheets.js';
 import { childDot, childTone } from './childColor.js';
 import { balanceText, breaksOn, clubBalance, isActive, lessonsOn, needsMark, scheduleOn, scheduleSince, weekDates } from '../domain/clubs.js';
 import { BREAK_LABELS, formatDay, formatDayYear, formatMonth, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
@@ -247,6 +248,11 @@ export function renderLessons(ctx) {
       h('button', { type: 'button', class: 'btn btn--primary', 'data-key': 'add-club', on: { click: () => openClubForm(ctx) } }, '+ Кружок')),
     modeSwitch(rerender),
     view.mode === 'month' ? monthGrid(ctx, today, rerender) : weekStrip(ctx, today, rerender),
+    // Решение 113: картинка с расписанием недели (в «Месяце» — недели выбранного дня).
+    ctx.store.all('clubs').some(isActive) ? h('button', {
+      type: 'button', class: 'btn btn--ghost btn--wide share-week', 'data-key': 'share-week',
+      on: { click: () => openShareWeek(ctx, view.monday) },
+    }, 'Отправить расписание недели') : null,
     h('section', { class: 'block', 'aria-labelledby': 'sec-day' },
       h('h2', { class: 'block__title', id: 'sec-day', 'data-role': 'day-title', text: view.selected === today ? `Сегодня, ${formatDay(view.selected)}` : `${WEEKDAY_FULL[weekday(view.selected) - 1]}, ${formatDay(view.selected)}` }),
       dayLessons(ctx, view.selected, today)),

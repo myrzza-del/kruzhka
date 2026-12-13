@@ -101,6 +101,20 @@ export function createWebPlatform(win = globalThis) {
       setTimeout(() => URL.revokeObjectURL(href), 0);
       return { shared: true };
     },
+    /** Решение 113: в браузере картинка скачивается файлом (текст со ссылкой не передаётся). */
+    async shareImage({ name, base64 }) {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const href = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+      const a = win.document.createElement('a');
+      a.href = href;
+      a.download = name;
+      a.hidden = true;
+      win.document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 0);
+      return { shared: true };
+    },
     /** В браузере временных файлов нет. */
     async clearSharedFiles() {},
 

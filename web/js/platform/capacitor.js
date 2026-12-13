@@ -16,6 +16,8 @@ export const CHANNEL_NAME = 'Напоминания об оплате';
 export const SMALL_ICON = 'ic_stat_kruzhka';
 /** Префикс файлов резервной копии во временной папке. */
 export const BACKUP_PREFIX = 'kruzhka-backup-';
+/** Префикс картинок «Поделиться» (решение 113) во временной папке. */
+export const SHARE_PREFIX = 'kruzhka-share-';
 
 /** Основная версия Android из строки WebView или null. */
 export function androidMajor(userAgent = globalThis.navigator?.userAgent ?? '') {
@@ -96,8 +98,8 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
     return channelReady;
   };
 
-  /** Удаляет старые файлы резервной копии из временной папки. */
-  async function clearBackupFiles(keep = null) {
+  /** Удаляет старые файлы резервной копии (или картинок — prefix) из временной папки. */
+  async function clearBackupFiles(keep = null, prefix = BACKUP_PREFIX) {
     let files = [];
     try {
       files = (await Filesystem.readdir({ path: '', directory: 'CACHE' })).files ?? [];
@@ -106,7 +108,7 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
     }
     for (const f of files) {
       const name = typeof f === 'string' ? f : f.name;
-      if (name?.startsWith(BACKUP_PREFIX) && name !== keep) {
+      if (name?.startsWith(prefix) && name !== keep) {
         await Filesystem.deleteFile({ path: name, directory: 'CACHE' });
       }
     }
@@ -196,9 +198,27 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
       }
     },
 
-    /** Удаляет файлы резервной копии из временной папки («Стереть все данные»). */
-    clearSharedFiles() {
-      return clearBackupFiles();
+    /**
+     * Решение 113: картинка PNG и текст со ссылкой — в системное окно «Поделиться».
+     * @returns {Promise<{ shared: boolean }>}
+     */
+    async shareImage({ name, base64, text, title }) {
+      if (!/^[\w.-]+\.png$/.test(name)) throw new Error('Недопустимое имя файла');
+      await clearBackupFiles(null, SHARE_PREFIX);
+      const { uri } = await Filesystem.writeFile({ path: name, data: base64, directory: 'CACHE' });
+      try {
+        await Share.share({ title, text, files: [uri], dialogTitle: 'Отправить' });
+        return { shared: true };
+      } catch (e) {
+        if (isCancel(e)) return { shared: false };
+        throw e;
+      }
+    },
+
+    /** Удаляет файлы резервной копии и картинок из временной папки («Стереть все данные»). */
+    async clearSharedFiles() {
+      await clearBackupFiles();
+      await clearBackupFiles(null, SHARE_PREFIX);
     },
 
     /** Виджет «Занятия на сегодня» (решение 108); null, если оболочка его не знает. */

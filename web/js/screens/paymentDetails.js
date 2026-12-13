@@ -10,6 +10,7 @@ import { h } from '../ui/dom.js';
 import { closeAllLayers, confirmDialog, openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
 import { openPaymentForm } from './paymentForm.js';
+import { sharePayment } from './shareSheets.js';
 import { howToPayBlock, openMarkPaid, openPaymentReminder } from './paymentSheets.js';
 
 /** Платёж, кабинет которого открыт во внешнем браузере. */
@@ -97,6 +98,10 @@ export function openPaymentDetails(ctx, paymentId) {
         buttons.push(h('button', { type: 'button', class: 'btn btn--ghost btn--wide', on: { click: act((tx) => cancelPaid(tx, p.id), 'Оплата отменена') } }, 'Отменить оплату'));
       } else {
         buttons.push(h('button', { type: 'button', class: ['btn', url ? 'btn--ghost' : 'btn--primary', 'btn--wide'], on: { click: () => { layer.close(); openMarkPaid(ctx, p); } } }, 'Отметить оплаченным'));
+      }
+      // Решение 113: переслать мужу или бабушке карточку «Завтра оплата: …».
+      if (status !== 'paid') {
+        buttons.push(h('button', { type: 'button', class: 'btn btn--ghost btn--wide', 'data-key': 'share-payment', on: { click: () => sharePayment(ctx, p, url) } }, 'Переслать'));
       }
       buttons.push(
         h('button', { type: 'button', class: 'btn btn--ghost btn--wide', on: { click: () => { layer.close(); openPaymentReminder(ctx, p); } } }, 'Напоминание'),
