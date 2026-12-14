@@ -67,7 +67,7 @@ test('всё нужное для сборки без Node — в git, ключе
     'android/gradle/wrapper/gradle-wrapper.jar',
   ]) assert.match(tracked, new RegExp(`^${f.replace(/\./g, '\\.')}$`, 'm'), f);
   assert.doesNotMatch(git('ls-files'), /\.jks$|\.keystore$|(^|\/)keystore\.properties$|local\.properties$/m);
-  const hidden = git('ls-files', '--others', '--ignored', '--exclude-standard', 'android/vendor', 'android/app/src/main/assets')
+  const hidden = git('ls-files', '--others', '--ignored', '--exclude-standard', '--directory', 'android/vendor', 'android/app/src/main/assets')
     .split('\n').filter((l) => l && skip(l));
   assert.deepEqual(hidden, [], 'внутри копий ничего не скрыто .gitignore (кроме build/)');
 });
