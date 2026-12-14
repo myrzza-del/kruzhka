@@ -3,3 +3,9 @@ include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
 apply from: 'capacitor.settings.gradle'
+// Решение 117: модули Capacitor берутся из android/vendor (копии из node_modules,
+// обновляет npm run android:sync), чтобы проект собирался в Android Studio без Node.
+['capacitor-android', 'capacitor-app', 'capacitor-app-launcher', 'capacitor-filesystem',
+ 'capacitor-local-notifications', 'capacitor-preferences', 'capacitor-share'].each { name ->
+    project(":${name}").projectDir = new File(settingsDir, "vendor/${name}")
+}

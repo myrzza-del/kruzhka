@@ -16,6 +16,9 @@ if (hasKeystore) {
 // собирает НЕподписанный app-release-unsigned.apk, чтобы проверить minify и
 // манифест без ключа. Такой файл нельзя установить или загрузить в магазин.
 def unsignedCheck = project.hasProperty('kruzhka.unsignedCheck')
+// Мастер Android Studio «Build → Generate Signed App Bundle or APK» передаёт ключ
+// сам (свойства android.injected.signing.*), keystore.properties тогда не нужен.
+def studioSigning = project.hasProperty('android.injected.signing.store.file')
 
 android {
     namespace = "ru.kruzhka.app"
@@ -65,7 +68,7 @@ android {
 gradle.taskGraph.whenReady { graph ->
     def releaseTasks = ['packageRelease', 'packageReleaseBundle', 'signReleaseBundle', 'installRelease']
     def wantsRelease = releaseTasks.any { graph.hasTask("${project.path}:${it}") }
-    if (!wantsRelease || unsignedCheck) return
+    if (!wantsRelease || unsignedCheck || studioSigning) return
     if (!hasKeystore) {
         throw new GradleException('Создайте keystore.properties по образцу keystore.properties.example (папка android). Подробно: android/SIGNING.md')
     }

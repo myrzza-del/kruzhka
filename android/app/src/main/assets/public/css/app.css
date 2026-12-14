@@ -1,0 +1,519 @@
+/* Кружка: базовые стили. Нажимаемые элементы не меньше 44×44 px, контраст ≥ 4,5:1 (раздел 4). */
+
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --text: #1b1d21;
+  --muted: #4f5560;          /* 7,5:1 на белом */
+  --primary: #1f5fa6;        /* 6,5:1 с белым текстом */
+  --primary-text: #ffffff;
+  --danger: #b3261e;         /* 6,5:1 с белым текстом */
+  --border: #c9ced6;
+  --focus: #1f5fa6;
+  --backdrop: rgba(20, 22, 26, 0.5);
+  --radius: 14px;
+  --tap: 48px;
+  --tabbar-h: 64px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--bg);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+#app { min-height: 100vh; display: flex; flex-direction: column; }
+
+.app__main {
+  flex: 1;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px 16px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom));
+}
+.app__main:focus { outline: none; }
+
+.screen__title { font-size: 1.5rem; margin: 8px 0 16px; }
+
+/* Нижнее меню */
+.tabbar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 10;
+}
+.tabbar__item {
+  min-height: var(--tabbar-h);
+  min-width: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.tabbar__item[aria-current="page"] { color: var(--primary); font-weight: 600; box-shadow: inset 0 3px 0 var(--primary); }
+
+/* Кнопки */
+.btn {
+  min-height: var(--tap);
+  min-width: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn--wide { width: 100%; }
+.btn--primary { background: var(--primary); color: var(--primary-text); }
+.btn--danger { background: var(--danger); color: var(--primary-text); }
+.btn--ghost { background: transparent; color: var(--primary); border-color: var(--border); }
+
+/* Окна снизу */
+.sheet {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  background: var(--surface);
+  color: var(--text);
+  overflow-y: auto;
+}
+.sheet::backdrop { background: var(--backdrop); }
+.sheet--bottom, .sheet--confirm {
+  inset: auto 0 0 0;
+  margin: 0 auto;
+  border-radius: var(--radius) var(--radius) 0 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+}
+.sheet__title { font-size: 1.25rem; margin: 0 0 12px; }
+.sheet__text { margin: 0 0 16px; color: var(--muted); }
+.sheet__actions { display: grid; gap: 8px; }
+
+/* Сообщение */
+.toast {
+  position: fixed;
+  left: 16px; right: 16px;
+  bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #1b1d21;
+  color: #ffffff;
+  z-index: 100;
+  text-align: center;
+}
+.toast[hidden] { display: none; }
+
+/* ---- Подшаг 5а: формы, первый запуск, Главная ---- */
+
+:root {
+  --warn: #8a4b00;           /* 6,8:1 на белом */
+  --ok: #1e6b35;             /* 6,5:1 на белом */
+  --surface-2: #eef1f5;
+}
+
+.screen__hello { margin: 8px 0 0; color: var(--muted); }
+
+/* Формы */
+.form { display: grid; gap: 16px; }
+.form__actions { display: grid; gap: 8px; margin-top: 4px; }
+.form__note { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+.field { display: grid; gap: 6px; }
+.field__set { border: 0; margin: 0; padding: 0; min-width: 0; }
+.field__label { font-weight: 600; padding: 0; }
+.field__input {
+  min-height: var(--tap);
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #8a919c;   /* 3,3:1 — граница поля */
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.field__hint { margin: 0; color: var(--muted); font-size: 0.875rem; }
+.field__error { margin: 0; color: var(--danger); font-size: 0.875rem; font-weight: 600; }
+.field--error .field__input, .field--error .choice { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.field--error .choice { border: 1px solid var(--danger); border-radius: 10px; }
+
+.choice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.choice__item, .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.check { width: 100%; }
+.choice__item input, .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
+.choice__item:has(input:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+
+/* Первый запуск */
+.welcome {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 48px 16px 32px;
+  display: grid;
+  gap: 12px;
+}
+.welcome__hello { margin: 0; color: var(--muted); }
+.welcome__title { margin: 0; font-size: 2rem; }
+.welcome__lead { margin: 0; }
+.welcome__privacy {
+  margin: 8px 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+/* Блоки Главной */
+.block { margin-top: 20px; }
+.block__title { font-size: 1.0625rem; margin: 0 0 8px; }
+.card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 16px;
+  border: 1px solid var(--border);
+}
+.empty { display: grid; gap: 8px; }
+.empty__title { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.empty__text { margin: 0; color: var(--muted); }
+
+.pay-card { display: grid; gap: 4px; border-left: 6px solid var(--primary); }
+.pay-card.tone-warn { border-left-color: var(--warn); }
+.pay-card.tone-overdue { border-left-color: var(--danger); }
+.pay-card__meta { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+.pay-card__title { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.pay-card__amount { margin: 0; font-size: 1.5rem; font-weight: 700; }
+.pay-card__due { margin: 0; }
+/* «Напоминание» — по ширине текста с полями, «Оплатить» занимает остальное (замечание к скриншотам). */
+.pay-card__actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+
+.countdown { font-weight: 600; }
+.countdown.tone-warn { color: var(--warn); }
+.countdown.tone-overdue { color: var(--danger); }
+
+.strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.strip__text { margin: 0; }
+
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.row__main { flex: 1; min-width: 0; }
+.row__title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.row__meta { margin: 2px 0 0; color: var(--muted); font-size: 0.9375rem; overflow-wrap: anywhere; }
+.row__amount { margin: 0; font-weight: 700; white-space: nowrap; }
+.row__time { margin: 0; font-weight: 700; min-width: 3em; }
+.row--lesson { flex-wrap: wrap; }
+.row__buttons { display: flex; gap: 8px; }
+
+.btn--toggle { background: var(--surface); color: var(--text); border-color: #8a919c; padding: 0 12px; }
+.btn--toggle.is-on { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
+.btn:disabled { opacity: 0.6; cursor: default; }
+
+.month__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }
+.month__grid dt { color: var(--muted); font-size: 0.9375rem; }
+.month__grid dd { margin: 2px 0 0; font-size: 1.25rem; font-weight: 700; }
+.month__bar { width: 100%; height: 10px; accent-color: var(--ok); }
+
+/* Строка занятия: кнопки отметок под названием, на всю ширину — название не разрывается. */
+.row--lesson .row__buttons { width: 100%; }
+.row--lesson .row__buttons .btn { flex: 1; }
+.row__title, .pay-card__title { overflow-wrap: break-word; word-break: normal; }
+.countdown { white-space: nowrap; }
+
+/* ---- Подшаг 5б: Оплаты ---- */
+.screen__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.screen__head .screen__title { margin: 8px 0; }
+
+.filters { display: grid; gap: 12px; margin: 8px 0 16px; }
+.filters__selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  border: 1px solid #8a919c;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.chip.is-on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); font-weight: 600; }
+
+.row--btn { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; min-height: 56px; }
+.row--btn .row__main, .row--btn .row__title, .row--btn .row__meta { display: block; }
+.row--btn .row__amount { display: block; }
+.countdown.tone-paid { color: var(--ok); }
+
+.later { margin-top: 16px; }
+.later__summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+.later[open] .later__summary { margin-bottom: 8px; }
+
+.details { display: grid; gap: 12px; }
+.details__amount { margin: 0; font-size: 1.75rem; font-weight: 700; }
+.details__status { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.details__list { margin: 0; display: grid; gap: 6px; }
+.details__row { display: grid; grid-template-columns: 9em 1fr; gap: 8px; }
+.details__row dt { color: var(--muted); }
+.details__row dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
+
+.badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-weight: 600; font-size: 0.875rem; }
+.badge--due { background: #e3ecf7; color: #17487e; }
+.badge--paid { background: #e2f1e6; color: #1a5c2e; }
+.badge--overdue { background: #fbe4e2; color: #8f1d17; }
+
+.btn--danger-text { color: var(--danger); }
+
+/* ---- Подшаг 5в: Занятия ---- */
+.week { display: grid; gap: 8px; margin: 8px 0 4px; }
+.week__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.week__nav { min-width: 48px; font-size: 1.5rem; line-height: 1; padding: 0; }
+.week__title { margin: 0; font-weight: 600; text-align: center; }
+.week__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.week__day {
+  min-height: 56px;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+  gap: 0;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  position: relative;
+}
+.week__wd { font-size: 0.8125rem; color: var(--muted); }
+.week__num { font-weight: 700; }
+.week__day.is-today { border-color: var(--primary); border-width: 2px; }
+.week__day.has-lesson::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.week__day.is-on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+.week__day.is-on .week__wd { color: var(--primary-text); }
+.week__day.is-on.has-lesson::after { background: var(--primary-text); }
+
+.row__note { margin: 0; width: 100%; color: var(--muted); font-size: 0.9375rem; }
+.row__balance { margin: 0; font-weight: 700; display: block; text-align: right; max-width: 50%; overflow-wrap: break-word; }
+/* Срок абонемента — в две строки: «до 19 декабря» и «осталось 15 дней» (разделитель « · » виден только в одной строке). */
+.row__balance .balance__sep { font-size: 0; }
+.row__balance .balance__part { display: block; }
+.row__balance.is-unpaid { color: var(--danger); }
+
+.sched { display: grid; gap: 8px; }
+.sched__row { display: grid; grid-template-columns: minmax(0, 1fr) 8.5em; gap: 8px; align-items: center; }
+.sched__day { width: auto; }
+.sched__time { min-width: 0; }
+.field--error .sched { border: 1px solid var(--danger); border-radius: 10px; padding: 6px; }
+
+/* Исправления по скриншотам 5в */
+.week__day { min-height: 60px; padding: 4px 0 12px; }
+.week__day.has-lesson::after { bottom: 4px; }
+.field--error .sched .field__input { border-color: #8a919c; box-shadow: none; }
+.field--error .sched .field__input.is-invalid { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+
+/* ---- Подшаг 5г: Ещё ---- */
+.block__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.block__head .block__title { margin: 0; }
+.choice--column { flex-direction: column; }
+.choice--column .check { width: 100%; }
+
+/* ---- Шаг 6: резервная копия, данные, «О приложении» ---- */
+.block__note { margin: 0 0 8px; color: var(--muted); }
+.hint { display: block; margin: 0 0 8px; font-weight: 600; }
+.row--danger .row__title { color: var(--danger); }
+.policy { gap: 8px; }
+.policy__title { margin: 8px 0 0; font-size: 1.0625rem; }
+.policy__p { margin: 0; }
+
+/* ---- Шаг 7: длинные слова без пробелов не раздвигают страницу ---- */
+.list, .pay-card, .details, .form, .field, .empty, .welcome { grid-template-columns: minmax(0, 1fr); }
+.list > li, .row__main, .strip__text, .block__head .block__title { min-width: 0; }
+.row__title, .row__meta, .pay-card__title, .pay-card__meta, .details__row dd, .sheet__title, .sheet__text,
+.empty__text, .empty__title, .screen__hello, .strip__text, .policy__p, .field__label, .toast, .block__note, .hint {
+  overflow-wrap: anywhere;
+}
+
+/* ---- F2: напоминания за сегодня (В3) и безопасные зоны экрана (В5) ---- */
+.missed { display: grid; gap: 8px; border-left: 6px solid var(--warn); }
+.missed .block__title { margin: 0; }
+/* Android 16+ рисует приложение от края до края: отступы под строку состояния
+   и полосу жестов (viewport-fit=cover в index.html). */
+.app__main { padding-top: calc(16px + env(safe-area-inset-top)); padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
+.welcome { padding-top: calc(48px + env(safe-area-inset-top)); }
+.sheet { max-height: calc(90vh - env(safe-area-inset-top)); }
+
+/* Сообщение в верхнем слое (popover): убираем стандартные рамку, отступы и
+   растяжку на весь экран, оставляем положение над нижним меню. */
+.toast[popover] {
+  inset: auto 16px calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom)) 16px;
+  border: 0;
+  margin: 0 auto;
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+/* «Как оплатить» (решение 81) */
+.field__input--area { resize: vertical; min-height: calc(var(--tap) * 2); line-height: 1.35; }
+.how-to-pay { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: var(--bg); border: 1px solid #8a919c; }
+.how-to-pay__label { margin: 0 0 4px; font-weight: 600; }
+.how-to-pay__text { margin: 0; overflow-wrap: anywhere; white-space: normal; }
+
+/* Блоки Главной: оплаты — голубой фон, посещения — зелёный (решение 87). */
+.block--tinted { padding: 12px; border-radius: var(--radius); }
+.block--pay { background: #e3edf8; }
+.block--lessons { background: #e2f2e7; }
+.block--tinted .block__title::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 1px;
+}
+.block--pay .block__title::before { background: var(--primary); }
+.block--lessons .block__title::before { background: var(--ok); }
+
+/* Цвет ребёнка (решения 88 и 92): семь цветов радуги, все ≥ 3:1 на белом. */
+.child-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; flex: none; }
+.child-tone { border-left-width: 6px; }
+.child-dot--red { background: #d32f2f; }       .child--red { border-left-color: #d32f2f; }
+.child-dot--orange { background: #e65100; }    .child--orange { border-left-color: #e65100; }
+.child-dot--yellow { background: #a67c00; }    .child--yellow { border-left-color: #a67c00; }
+.child-dot--green { background: #2e7d32; }     .child--green { border-left-color: #2e7d32; }
+.child-dot--lightblue { background: #0288d1; } .child--lightblue { border-left-color: #0288d1; }
+.child-dot--blue { background: #283593; }      .child--blue { border-left-color: #283593; }
+.child-dot--violet { background: #7b1fa2; }    .child--violet { border-left-color: #7b1fa2; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+/* Выбор цвета: кружки 32 px в поле нажатия 48 px; выбранный — с кольцом. */
+.choice--swatches { gap: 2px; flex-wrap: nowrap; }
+.choice--swatches .choice__item { position: relative; padding: 0; width: 44px; height: 48px; min-height: 48px; flex: none; justify-content: center; border: 0; background: none; box-shadow: none; }
+.choice--swatches .choice__item input { position: absolute; opacity: 0; width: 44px; height: 48px; margin: 0; cursor: pointer; }
+.choice--swatches .swatch { display: block; width: 32px; height: 32px; border-radius: 50%; }
+.choice--swatches input:checked + span .swatch { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--text); }
+.choice--swatches input:focus-visible + span .swatch { outline: 3px solid var(--focus); outline-offset: 5px; }
+.choice--swatches .choice__item:has(input:checked) { box-shadow: none; }
+
+/* Прошедшее неотмеченное занятие (решение 86). */
+.row--lesson.is-due { background: #fff4d6; border-top-color: var(--warn); border-right-color: var(--warn); border-bottom-color: var(--warn); }
+.row--lesson.is-due:not(.child-tone) { border-left-color: var(--warn); }
+.row__due { margin: 0; width: 100%; color: var(--warn); font-weight: 600; font-size: 0.9375rem; }
+.week__day.has-unmarked::before {
+  content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
+  background: #d97706; box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* «Оплачено в ноябре» (решение 94). */
+.spending { display: grid; gap: 8px; }
+.spending__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.spending__row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; }
+.spending__name { min-width: 0; overflow-wrap: anywhere; }
+.spending__sum { font-weight: 700; white-space: nowrap; }
+.spending__total { border-top: 1px solid var(--border); padding-top: 8px; font-weight: 700; }
+
+/* Группы в «Оплатах» (решение 95): просрочено — красноватый фон, к оплате — голубой, оплачено — зелёный. */
+.pay-group { margin-top: 16px; padding: 12px; border-radius: var(--radius); }
+.pay-group--overdue { background: #fbe6e4; }
+.pay-group--due { background: #e3edf8; }
+.pay-group--paid { background: #e2f2e7; }
+.pay-group__title { margin: 0 0 8px; font-size: 1.0625rem; font-weight: 700; }
+.pay-group--overdue .pay-group__title { color: var(--danger); }
+.pay-group--due .pay-group__title { color: var(--primary); }
+.pay-group--paid .pay-group__title { color: var(--ok); }
+.pay-group__summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; margin: 0; list-style-position: inside; }
+details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
+.pay-group .later { margin-top: 8px; }
+.pay-group > .list:empty { display: none; }
+.pay-group__older { margin-top: 8px; }
+
+/* Решения 103, 104: отменённое и перенесённое занятие, кнопка «Перенести». */
+.row--lesson.is-off .row__time, .row--lesson.is-off .row__title { color: var(--muted); text-decoration: line-through; }
+.row--lesson .row__buttons + .row__buttons { margin-top: -4px; }
+.row__move { min-height: 44px; font-size: 0.9375rem; }
+/* Ширина — по тексту плюс поровну остатка: «Отменено» получает больше места, чем «Был». */
+.row--lesson .row__buttons .btn--toggle { flex: 1 1 auto; min-width: 0; padding: 0 8px; white-space: nowrap; font-size: 0.9375rem; }
+
+/* Решение 106: каникулы и болезни. */
+.breaks { margin-top: 16px; }
+.breaks__title { margin: 0 0 8px; font-size: 1rem; }
+.row--break { background: var(--surface); }
+.row--break .row__main { margin: 0; color: var(--muted); font-weight: 600; }
+
+/* Решение 107: вид «Месяц». */
+.mode-switch { margin-top: 4px; }
+.month__wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: 0.8125rem; color: var(--muted); }
+.month__days { gap: 3px; }
+.month__day { min-height: 52px; min-width: 0; padding: 4px 0; align-content: start; gap: 2px; }
+.month__dots { display: flex; justify-content: center; gap: 2px; min-height: 8px; }
+.month__dots .child-dot { width: 7px; height: 7px; margin: 0; }
+.month__day.is-on .month__dots .child-dot { box-shadow: 0 0 0 1.5px var(--primary-text); }
+
+/* Решение 111: «Помощь». */
+.help__group + .help__group { margin-top: 16px; }
+.help__title { font-size: 1rem; margin: 0 0 8px; }
+.help__item { border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; background: var(--surface); }
+.help__q { min-height: var(--tap); padding: 10px 14px; display: flex; align-items: center; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.help__q::-webkit-details-marker { display: none; }
+.help__q::after { content: '▾'; margin-left: auto; padding-left: 12px; color: var(--muted); }
+.help__item[open] > .help__q::after { content: '▴'; }
+.help__a { padding: 0 14px 12px; }
+.help__a p { margin: 0 0 8px; }
+
+/* Решение 113: «Отправить расписание недели», предпросмотр картинки. */
+.share-week { margin-top: 8px; }
+.share-preview { display: block; width: 100%; height: auto; margin: 8px 0 12px; border: 1px solid var(--border); border-radius: 12px; }

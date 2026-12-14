@@ -1,0 +1,21 @@
+{
+	"appId": "ru.kruzhka.app",
+	"appName": "Кружка",
+	"webDir": "web",
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": false,
+		"minWebViewVersion": 98
+	},
+	"plugins": {
+		"CapacitorHttp": {
+			"enabled": false
+		},
+		"CapacitorCookies": {
+			"enabled": false
+		}
+	},
+	"server": {
+		"errorPath": "webview-old.html"
+	}
+}
