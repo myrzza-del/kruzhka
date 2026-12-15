@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Кружка: платежи и занятия детей</title>
+  <meta name="description" content="Бесплатное приложение для родителей: платежи за кружки, школу и садик, расписание всех детей, посещения и напоминания. Без рекламы и регистрации. Данные хранятся только на телефоне.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Кружка: платежи и занятия детей">
+  <meta property="og:description" content="Платежи, расписание и посещения кружков детей. Без рекламы и регистрации.">
+  <meta property="og:image" content="https://myrzza-del.github.io/kruzhka/img/icon-512.png">
+  <meta property="og:url" content="https://myrzza-del.github.io/kruzhka/">
+  <meta name="theme-color" content="#1f5fa6">
+  <link rel="icon" href="img/icon-512.png" type="image/png">
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --surface: #ffffff;
+      --text: #1b1d21;
+      --muted: #4f5560;
+      --primary: #1f5fa6;
+      --primary-text: #ffffff;
+      --border: #d5d9e0;
+      --accent-bg: #e4edf8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121417;
+        --surface: #1b1d21;
+        --text: #e8eaed;
+        --muted: #aab0ba;
+        --primary: #8ab4f8;
+        --primary-text: #0f1a2b;
+        --border: #30343b;
+        --accent-bg: #1c2638;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    a { color: var(--primary); }
+    .wrap { max-width: 56rem; margin: 0 auto; padding: 0 16px; }
+    header.hero { background: #1f5fa6; color: #fff; padding: 40px 0 44px; }
+    .hero__top { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+    .hero__icon { width: 72px; height: 72px; border-radius: 18px; flex: none; }
+    .hero__name { font-size: 1.1rem; font-weight: 600; margin: 0; opacity: .9; }
+    h1 { font-size: clamp(1.75rem, 5.5vw, 2.6rem); line-height: 1.15; margin: 0 0 12px; }
+    .hero p { margin: 0 0 24px; max-width: 36rem; font-size: 1.1rem; }
+    .btn {
+      display: inline-block; background: #fff; color: #1f5fa6; text-decoration: none;
+      font-weight: 700; padding: 14px 24px; border-radius: 12px; min-height: 48px;
+    }
+    .btn:focus-visible { outline: 3px solid #ffd54a; outline-offset: 2px; }
+    .note { font-size: .9rem; margin-top: 12px; opacity: .9; }
+    section { padding: 36px 0 8px; }
+    h2 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 16px; }
+    .features { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+    .features li { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .features strong { display: block; margin-bottom: 4px; }
+    .features span { color: var(--muted); }
+    .shots { display: flex; gap: 16px; overflow-x: auto; padding: 4px 16px 16px; margin: 0 -16px; scroll-snap-type: x proximity; scroll-padding-left: 16px; }
+    .shots figure { margin: 0; flex: 0 0 min(15rem, 70vw); scroll-snap-align: start; }
+    .shots img { width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--border); display: block; }
+    .shots figcaption { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+    .privacy { background: var(--accent-bg); border-radius: 14px; padding: 18px 20px; }
+    .privacy ul { margin: 0; padding-left: 1.2rem; }
+    dl { margin: 0; }
+    dt { font-weight: 700; margin-top: 16px; }
+    dd { margin: 4px 0 0; color: var(--muted); }
+    footer { padding: 32px 0 48px; color: var(--muted); font-size: .95rem; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="hero__top">
+        <img class="hero__icon" src="img/icon-512.png" alt="Значок приложения Кружка" width="72" height="72">
+        <p class="hero__name">Приложение для Android</p>
+      </div>
+      <h1>Кружка: платежи и занятия детей</h1>
+      <p>Бесплатное приложение для родителей: оплаты за кружки, школу и садик, расписание всех детей, посещения и напоминания в одном месте.</p>
+      <a class="btn" href="https://www.rustore.ru/catalog/app/ru.kruzhka.app" rel="noopener">Скачать в RuStore</a>
+      <p class="note">Без рекламы и регистрации. Данные хранятся только на вашем телефоне.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="f">
+      <h2 id="f">Что умеет Кружка</h2>
+      <ul class="features">
+        <li><strong>Платежи</strong><span>Абонемент, пакет занятий или оплата по итогам месяца. Для пакета приложение считает, сколько занятий осталось.</span></li>
+        <li><strong>Напоминания об оплате</strong><span>За три дня, за день и в день платежа, в удобное вам время.</span></li>
+        <li><strong>Расписание всех детей</strong><span>Неделя и месяц, у каждого ребёнка свой цвет. Можно указать преподавателя, место и кабинет.</span></li>
+        <li><strong>Посещения в одно касание</strong><span>Был, не был или отменено. Занятие можно перенести на другой день.</span></li>
+        <li><strong>Виджет на главный экран</strong><span>Занятия на сегодня видны без открытия приложения.</span></li>
+        <li><strong>Расписание бабушке или няне</strong><span>Картинку с занятиями недели можно отправить в любой мессенджер.</span></li>
+        <li><strong>Резервная копия</strong><span>Сохраните данные в файл и восстановите их на новом телефоне.</span></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="s">
+      <h2 id="s">Как это выглядит</h2>
+      <div class="shots">
+        <figure><img src="img/home.png" width="540" height="900" alt="Главный экран: ближайшие платежи и занятия" loading="lazy"><figcaption>Главный экран</figcaption></figure>
+        <figure><img src="img/payments.png" width="540" height="900" alt="Список оплат, сгруппированных по срокам" loading="lazy"><figcaption>Оплаты по срокам</figcaption></figure>
+        <figure><img src="img/month.png" width="540" height="900" alt="Расписание всех детей на месяц" loading="lazy"><figcaption>Расписание на месяц</figcaption></figure>
+        <figure><img src="img/reminders.png" width="540" height="981" alt="Настройки напоминаний об оплате" loading="lazy"><figcaption>Напоминания</figcaption></figure>
+      </div>
+    </section>
+
+    <section aria-labelledby="p">
+      <h2 id="p">Приватность</h2>
+      <div class="privacy">
+        <ul>
+          <li>Все данные хранятся только на вашем телефоне и никуда не передаются.</li>
+          <li>Регистрации и аккаунтов нет.</li>
+          <li>В приложении нет рекламы и аналитики.</li>
+          <li>Кружка не принимает платежи: платить нужно, как и раньше, в кабинете школы или кружка либо в банке.</li>
+        </ul>
+        <p><a href="privacy.html">Политика конфиденциальности</a></p>
+      </div>
+    </section>
+
+    <section aria-labelledby="q">
+      <h2 id="q">Частые вопросы</h2>
+      <dl>
+        <dt>Приложение принимает платежи?</dt>
+        <dd>Нет. Оно напоминает об оплатах и ведёт учёт. Кнопка «Открыть кабинет» открывает ссылку на ваш кабинет оплаты в браузере.</dd>
+        <dt>Как перенести данные на новый телефон?</dt>
+        <dd>На старом телефоне сохраните резервную копию в разделе «Ещё» и отправьте файл себе. На новом откройте приложение и выберите восстановление из файла.</dd>
+        <dt>Приложение платное?</dt>
+        <dd>Нет, оно бесплатное, рекламы в нём нет.</dd>
+      </dl>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Кружка. Версия 1.0. <a href="privacy.html">Политика конфиденциальности</a></p>
+    </div>
+  </footer>
+</body>
+</html>
