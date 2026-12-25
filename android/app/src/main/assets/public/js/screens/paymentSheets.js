@@ -2,8 +2,9 @@
 
 import { formatMoney } from '../core/money.js';
 import { parseMoney } from '../core/money.js';
-import { editPayment, markPaid } from '../domain/actions.js';
-import { formatDay } from '../domain/labels.js';
+import { endOfMonth, monthOf } from '../core/dates.js';
+import { addEarlyReceipt, editPayment, markPaid } from '../domain/actions.js';
+import { formatDay, monthName } from '../domain/labels.js';
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { checkboxField, makeForm, textField } from '../ui/form.js';
@@ -98,5 +99,39 @@ export function openPaymentReminder(ctx, payment) {
         on: { click: () => { layer.close(); openReminderSettings(ctx); } },
       }, 'Настроить напоминания'),
     ),
+  });
+}
+
+/**
+ * Решение 120: квитанция кружка «по итогам месяца» пришла раньше 1-го числа — платёж
+ * за текущий месяц сразу. Сумма — цена кружка, срок — последний день месяца; оба можно поправить.
+ */
+export function openEarlyReceipt(ctx, club, onDone) {
+  const today = ctx.today();
+  const month = monthName(monthOf(today));
+  const fields = {
+    amount: textField({ label: 'Сумма, ₽', name: 'amount', inputmode: 'decimal', value: amountInputValue(club.price), hint: 'Как в квитанции' }),
+    dueDate: textField({ label: 'Оплатить до', name: 'dueDate', type: 'date', value: endOfMonth(today), hint: 'Срок из квитанции' }),
+  };
+  return openSheet({
+    title: `Квитанция за ${month}`,
+    content: (layer) => h('div', {},
+      h('p', { class: 'sheet__text', text: `${club.title}: платёж за ${month} появится в «Оплатах» сейчас. 1-го числа за ${month} второй платёж не появится.` }),
+      makeForm({
+        fields,
+        submitText: 'Добавить платёж',
+        validate: (v) => {
+          const errors = {};
+          const amount = amountError(v.amount);
+          if (amount) errors.amount = amount;
+          const due = dateError(v.dueDate, 'Укажите дату');
+          if (due) errors.dueDate = due;
+          return errors;
+        },
+        onSubmit: async (v) => {
+          const ok = await ctx.act((tx) => addEarlyReceipt(tx, club.id, today, { amount: parseMoney(v.amount), dueDate: v.dueDate }), `Платёж за ${month} добавлен в оплаты`);
+          if (ok) { layer.close(); onDone?.(); }
+        },
+      })),
   });
 }

@@ -148,6 +148,31 @@ export function createClub(tx, fields, today) {
   return club;
 }
 
+/**
+ * Решение 120: можно ли сейчас добавить квитанцию «по итогам месяца» за текущий месяц —
+ * кружок такого типа, не в архиве, уже идёт в этом месяце, платежа за месяц ещё нет.
+ */
+export function canAddEarlyReceipt(club, payments, today) {
+  const month = monthOf(today);
+  return club.payType === 'postpay' && club.archivedAt === null && monthOf(club.startDate) <= month
+    && !payments.some((p) => p.clubId === club.id && p.clubMonth === month && p.deletedAt == null);
+}
+
+/**
+ * Решение 120: квитанция за текущий месяц пришла раньше 1-го числа — платёж за этот месяц
+ * сразу, с выбранными суммой и сроком. 1-го числа кружок за этот месяц платёж не создаёт:
+ * месяц уже занят. Если платёж за месяц раньше удаляли, месяц снова разрешается.
+ */
+export function addEarlyReceipt(tx, clubId, today, { amount, dueDate }) {
+  const club = findOrFail(tx, 'clubs', clubId);
+  if (!canAddEarlyReceipt(club, tx.all('payments'), today)) throw new DomainError('Квитанцию за этот месяц добавить нельзя');
+  const month = monthOf(today);
+  if (club.skippedMonths?.includes(month)) tx.update('clubs', club.id, { skippedMonths: club.skippedMonths.filter((m) => m !== month) });
+  return tx.create('payments', clubPaymentFields(club, {
+    clubMonth: month, dueDate, amount, ...(amount !== club.price ? { amountEdited: true } : {}),
+  }));
+}
+
 /** «+ Пакет»: ещё один платёж за пакет со сроком сегодня. */
 export function addPackage(tx, clubId, today) {
   const club = findOrFail(tx, 'clubs', clubId);
@@ -190,7 +215,9 @@ export function updateClub(tx, clubId, patch) {
     if (updated.price !== club.price && !p.amountEdited) change.amount = updated.price;
     if (updated.title !== club.title) change.title = updated.title;
     if (updated.institutionId !== club.institutionId) change.institutionId = updated.institutionId;
-    if (scheduleChanged && p.clubMonth !== null) {
+    // Решение 120: срок, выбранный вручную для ранней квитанции, не пересчитывается.
+    const manualDue = club.payType === 'postpay' && p.clubMonth !== null && p.dueDate !== monthDueDate(club, p.clubMonth);
+    if (scheduleChanged && p.clubMonth !== null && !manualDue) {
       const due = monthDueDate(updated, p.clubMonth);
       if (due !== p.dueDate) change.dueDate = due;
     }

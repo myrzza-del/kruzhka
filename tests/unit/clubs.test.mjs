@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createStore } from '../../web/js/data/store.js';
 import {
   addPackage, archiveChild, archiveClub, cancelPaid, createClub, deletePayment, editPayment, ensureAllClubPayments,
-  markPaid, previewArchiveClub, setAbonementEnd, toggleAttendance, updateClub,
+  markPaid, previewArchiveClub, setAbonementEnd, toggleAttendance, updateClub, addEarlyReceipt, canAddEarlyReceipt,
 } from '../../web/js/domain/actions.js';
 import { balanceText, clubBalance, lessonsInMonth, lessonsOn } from '../../web/js/domain/clubs.js';
 import { parseMoney } from '../../web/js/core/money.js';
@@ -597,4 +597,41 @@ test('решение 106: каникулы и болезни — занятия 
   assert.deepEqual(titles('2026-12-01'), ['Футбол', 'Шахматы']);
   await store.transact((tx) => removeChildBreak(tx, child.id, '2026-11-24'));
   assert.deepEqual(titles('2026-11-24'), ['Футбол', 'Шахматы']);
+});
+
+// ---------- решение 120: квитанция «по итогам месяца» пришла раньше ----------
+
+test('решение 120: квитанция за декабрь 27 декабря — платёж сразу, 1 января дубля нет, срок не пересчитывается', async () => {
+  const { store, child } = await setup();
+  const club = await store.transact((tx) => createClub(tx, school(child.id), '2026-12-04')); // ноябрь — до 9 декабря
+  const can = (day) => canAddEarlyReceipt(store.get('clubs', club.id), store.all('payments'), day);
+  assert.equal(can('2026-12-27'), true);
+  await store.transact((tx) => addEarlyReceipt(tx, club.id, '2026-12-27', { amount: parseMoney('2 400'), dueDate: '2026-12-31' }));
+  assert.deepEqual(clubPays(store, club.id), [['2026-11', '2026-12-09', 300000, null], ['2026-12', '2026-12-31', 240000, null]]);
+  assert.equal(can('2026-12-28'), false, 'за декабрь уже есть платёж');
+  await assert.rejects(store.transact((tx) => addEarlyReceipt(tx, club.id, '2026-12-28', { amount: 1, dueDate: '2026-12-31' })), /нельзя/);
+  await store.transact((tx) => ensureAllClubPayments(tx, '2027-01-01'));
+  assert.deepEqual(clubPays(store, club.id).map((p) => p[0]), ['2026-11', '2026-12'], '1 января за декабрь второго платежа нет');
+  // Сумма и срок из квитанции не откатываются правкой кружка; обычные квитанции пересчитываются.
+  await store.transact((tx) => updateClub(tx, club.id, { price: parseMoney('3 500'), payDay: 5 }));
+  assert.deepEqual(clubPays(store, club.id), [['2026-11', '2026-12-05', 350000, null], ['2026-12', '2026-12-31', 240000, null]]);
+  // В январе можно снова — за январь.
+  assert.equal(can('2027-01-26'), true);
+});
+
+test('решение 120: кнопки нет у других типов, в архиве и до начала кружка; удалённый платёж за месяц можно вернуть', async () => {
+  const { store, child } = await setup();
+  const month = await store.transact((tx) => createClub(tx, chess(child.id), '2026-12-04'));
+  assert.equal(canAddEarlyReceipt(month, store.all('payments'), '2026-12-27'), false);
+  const later = await store.transact((tx) => createClub(tx, school(child.id, { startDate: '2027-01-10' }), '2026-12-04'));
+  assert.equal(canAddEarlyReceipt(later, store.all('payments'), '2026-12-27'), false, 'кружок ещё не начался');
+  const club = await store.transact((tx) => createClub(tx, school(child.id, { title: 'Хор' }), '2026-12-04'));
+  const p = await store.transact((tx) => addEarlyReceipt(tx, club.id, '2026-12-27', { amount: 300000, dueDate: '2026-12-31' }));
+  await store.transact((tx) => deletePayment(tx, p.id));
+  assert.deepEqual(store.get('clubs', club.id).skippedMonths, ['2026-12']);
+  assert.equal(canAddEarlyReceipt(store.get('clubs', club.id), store.all('payments'), '2026-12-28'), true);
+  await store.transact((tx) => addEarlyReceipt(tx, club.id, '2026-12-28', { amount: 300000, dueDate: '2026-12-30' }));
+  assert.deepEqual(store.get('clubs', club.id).skippedMonths, [], 'месяц снова разрешён');
+  await store.transact((tx) => archiveClub(tx, club.id, '2026-12-28', '2026-12-28T10:00:00.000Z'));
+  assert.equal(canAddEarlyReceipt(store.get('clubs', club.id), [], '2026-12-29'), false, 'в архиве');
 });

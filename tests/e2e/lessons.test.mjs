@@ -783,3 +783,43 @@ describe('решение 97: смена типа оплаты в форме кр
     });
   });
 });
+
+describe('решение 120: квитанция «по итогам месяца» пришла раньше', () => {
+  test('27 декабря: «Пришла квитанция за декабрь» — платёж сразу в «Оплатах», кнопка пропадает', async () => {
+    await withApp({ time: '2026-12-27T07:00:00Z' }, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await page.evaluate(async () => {
+        const { getStore } = await import('./js/data/index.js');
+        const { createClub } = await import('./js/domain/actions.js');
+        const s = getStore();
+        const c = s.all('children')[0];
+        await s.transact((tx) => createClub(tx, { childId: c.id, title: 'Робототехника', payType: 'postpay', price: 300000, payDay: 9, startDate: '2026-11-02', schedule: [{ weekday: 1, time: '15:00' }] }, '2026-12-04'));
+      });
+      await page.reload();
+      await page.locator('.tabbar').waitFor();
+      await openLessons(page);
+      await page.locator('[data-role=clubs] .row', { hasText: 'Робототехника' }).click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Пришла квитанция за декабрь' }).click();
+      const form = page.locator('dialog[open]');
+      assert.equal(await text(form.locator('.sheet__title')), 'Квитанция за декабрь');
+      assert.equal(plain(await form.getByLabel('Сумма, ₽').inputValue()), '3 000');
+      assert.equal(await form.getByLabel('Оплатить до').inputValue(), '2026-12-31');
+      await form.getByLabel('Сумма, ₽').fill('0');
+      await form.getByRole('button', { name: 'Добавить платёж' }).click();
+      assert.ok(await form.locator('.field__error:not([hidden])').count() >= 1, 'сумма ноль — ошибка');
+      await form.getByLabel('Сумма, ₽').fill('2 400');
+      await form.getByRole('button', { name: 'Добавить платёж' }).click();
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      assert.equal(await page.locator('.toast').last().textContent(), 'Платёж за декабрь добавлен в оплаты');
+      await page.locator('[data-role=clubs] .row', { hasText: 'Робототехника' }).click();
+      assert.equal(await page.locator('dialog[open]').getByRole('button', { name: /Пришла квитанция/ }).count(), 0, 'за декабрь уже есть платёж');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Оплаты', exact: true }).click();
+      const rows = page.locator('.row', { hasText: 'Робототехника' });
+      assert.equal(await rows.count(), 2, 'за ноябрь и за декабрь');
+      assert.match(plain(await rows.filter({ hasText: '2 400' }).first().textContent()), /2 400 ₽/);
+      await assertClean(app);
+    });
+  });
+});

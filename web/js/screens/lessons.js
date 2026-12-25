@@ -3,12 +3,13 @@
 
 import { addDays, addMonths, daysInMonth, dateInMonth, monthOf, startOfWeek, toLocalDateTime, weekday } from '../core/dates.js';
 import { formatMoney } from '../core/money.js';
-import { addPackage, archiveClub, previewArchiveClub } from '../domain/actions.js';
+import { addPackage, archiveClub, canAddEarlyReceipt, previewArchiveClub } from '../domain/actions.js';
+import { openEarlyReceipt } from './paymentSheets.js';
 import { attendanceControls } from './attendance.js';
 import { openShareWeek } from './shareSheets.js';
 import { childDot, childTone } from './childColor.js';
 import { balanceText, breaksOn, clubBalance, isActive, lessonsOn, needsMark, scheduleOn, scheduleSince, weekDates } from '../domain/clubs.js';
-import { BREAK_LABELS, formatDay, formatDayYear, formatMonth, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
+import { BREAK_LABELS, formatDay, formatDayYear, formatMonth, monthName, PAY_TYPE_LABELS, WEEKDAY_FULL, WEEKDAY_SHORT } from '../domain/labels.js';
 import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
 import { h } from '../ui/dom.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
@@ -101,6 +102,10 @@ export function openClubDetails(ctx, clubId) {
         row('Комментарий', club.comment),
       ),
       h('div', { class: 'sheet__actions' },
+        // Решение 120: квитанция «по итогам месяца» пришла раньше 1-го числа.
+        canAddEarlyReceipt(club, ctx.store.all('payments'), today)
+          ? h('button', { type: 'button', class: 'btn btn--primary btn--wide', 'data-key': 'early-receipt', on: { click: () => { layer.close(); openEarlyReceipt(ctx, club); } } }, `Пришла квитанция за ${monthName(monthOf(today))}`)
+          : null,
         club.payType === 'package' && isActive(club)
           ? h('button', { type: 'button', class: 'btn btn--primary btn--wide', on: { click: async () => { if (await ctx.act((tx) => addPackage(tx, club.id, today), 'Пакет добавлен в оплаты')) layer.close(); } } }, '+ Пакет')
           : null,
