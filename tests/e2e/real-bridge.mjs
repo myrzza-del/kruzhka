@@ -39,9 +39,13 @@ export async function pluginMethods() {
     const all = [...methods, ...BASE_METHODS];
     result[name] = [...new Set(all)].filter((m) => m !== 'addListener' && m !== 'removeListener').sort();
   }
-  // Свой плагин оболочки (решение 108: виджет) — по исходникам android/app.
-  for (const text of await sources(join(ROOT, 'android/app/src/main/java'))) {
-    const name = /@CapacitorPlugin\(\s*name\s*=\s*"(\w+)"/.exec(text)?.[1];
+  // Встроенные плагины Capacitor (Bridge.registerAllPlugins: CapacitorCookies, WebView,
+  // CapacitorHttp, SystemBars) и свой плагин оболочки (решение 108: виджет).
+  const core = join(NM, 'android/capacitor/src/main/java/com/getcapacitor/plugin');
+  for (const text of [...await sources(core), ...await sources(join(ROOT, 'android/app/src/main/java'))]) {
+    // Без name в аннотации Capacitor берёт имя класса (PluginHandle).
+    if (!/@CapacitorPlugin\b/.test(text)) continue;
+    const name = /@CapacitorPlugin\(\s*name\s*=\s*"(\w+)"/.exec(text)?.[1] ?? /public class (\w+) extends Plugin\b/.exec(text)?.[1];
     if (!name) continue;
     const methods = [...text.matchAll(/@PluginMethod(?:\([^)]*\))?\s+(?:(?:public)\s+)*void\s+(\w+)\s*\(/g)].map((m) => m[1]);
     result[name] = [...new Set([...methods, ...BASE_METHODS])].sort();
@@ -107,6 +111,7 @@ export function installFakeAndroid({ permission = 'prompt', openCompleted = true
       deleteFile: () => ({}),
     },
     AppLauncher: { openUrl: () => ({ completed: openCompleted }) },
+    SystemBars: { setStyle: () => ({}) },
     KruzhkaWidget: {
       update: () => ({}),
       status: () => ({ ...widget, placed: widget.placed }),

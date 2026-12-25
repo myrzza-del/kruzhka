@@ -11,6 +11,21 @@
   --border: #c9ced6;
   --focus: #1f5fa6;
   --backdrop: rgba(20, 22, 26, 0.5);
+  /* Решение 121: остальные цвета — тоже переменными, у тёмной темы свои значения. */
+  --field-border: #8a919c;   /* 3,3:1 — граница поля */
+  --toast-bg: #1b1d21;
+  --toast-text: #ffffff;
+  --badge-due-bg: #e3ecf7;  --badge-due-text: #17487e;
+  --badge-paid-bg: #e2f1e6; --badge-paid-text: #1a5c2e;
+  --badge-overdue-bg: #fbe4e2; --badge-overdue-text: #8f1d17;
+  --tint-pay: #e3edf8;       /* блок «Скоро и просрочено», группа «К оплате» */
+  --tint-lessons: #e2f2e7;   /* блок «Сегодня в расписании», группа «Оплачено» */
+  --tint-overdue: #fbe6e4;
+  --due-bg: #fff4d6;         /* прошедшее неотмеченное занятие */
+  --due-dot: #d97706;
+  --c-red: #d32f2f; --c-orange: #e65100; --c-yellow: #a67c00; --c-green: #2e7d32;
+  --c-lightblue: #0288d1; --c-blue: #283593; --c-violet: #7b1fa2;
+  color-scheme: light;
   --radius: 14px;
   --tap: 48px;
   --tabbar-h: 64px;
@@ -113,8 +128,8 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
   margin: 0 auto;
   padding: 12px 16px;
   border-radius: 12px;
-  background: #1b1d21;
-  color: #ffffff;
+  background: var(--toast-bg);
+  color: var(--toast-text);
   z-index: 100;
   text-align: center;
 }
@@ -141,7 +156,7 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
   min-height: var(--tap);
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #8a919c;   /* 3,3:1 — граница поля */
+  border: 1px solid var(--field-border);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
@@ -246,7 +261,7 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .row--lesson { flex-wrap: wrap; }
 .row__buttons { display: flex; gap: 8px; }
 
-.btn--toggle { background: var(--surface); color: var(--text); border-color: #8a919c; padding: 0 12px; }
+.btn--toggle { background: var(--surface); color: var(--text); border-color: var(--field-border); padding: 0 12px; }
 .btn--toggle.is-on { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
 .btn:disabled { opacity: 0.6; cursor: default; }
 
@@ -273,7 +288,7 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
   min-width: 44px;
   padding: 0 14px;
   border-radius: 22px;
-  border: 1px solid #8a919c;
+  border: 1px solid var(--field-border);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -307,9 +322,9 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .details__row dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
 
 .badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-weight: 600; font-size: 0.875rem; }
-.badge--due { background: #e3ecf7; color: #17487e; }
-.badge--paid { background: #e2f1e6; color: #1a5c2e; }
-.badge--overdue { background: #fbe4e2; color: #8f1d17; }
+.badge--due { background: var(--badge-due-bg); color: var(--badge-due-text); }
+.badge--paid { background: var(--badge-paid-bg); color: var(--badge-paid-text); }
+.badge--overdue { background: var(--badge-overdue-bg); color: var(--badge-overdue-text); }
 
 .btn--danger-text { color: var(--danger); }
 
@@ -366,7 +381,7 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 /* Исправления по скриншотам 5в */
 .week__day { min-height: 60px; padding: 4px 0 12px; }
 .week__day.has-lesson::after { bottom: 4px; }
-.field--error .sched .field__input { border-color: #8a919c; box-shadow: none; }
+.field--error .sched .field__input { border-color: var(--field-border); box-shadow: none; }
 .field--error .sched .field__input.is-invalid { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 
 /* ---- Подшаг 5г: Ещё ---- */
@@ -413,14 +428,14 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 
 /* «Как оплатить» (решение 81) */
 .field__input--area { resize: vertical; min-height: calc(var(--tap) * 2); line-height: 1.35; }
-.how-to-pay { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: var(--bg); border: 1px solid #8a919c; }
+.how-to-pay { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--field-border); }
 .how-to-pay__label { margin: 0 0 4px; font-weight: 600; }
 .how-to-pay__text { margin: 0; overflow-wrap: anywhere; white-space: normal; }
 
 /* Блоки Главной: оплаты — голубой фон, посещения — зелёный (решение 87). */
 .block--tinted { padding: 12px; border-radius: var(--radius); }
-.block--pay { background: #e3edf8; }
-.block--lessons { background: #e2f2e7; }
+.block--pay { background: var(--tint-pay); }
+.block--lessons { background: var(--tint-lessons); }
 .block--tinted .block__title::before {
   content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 1px;
 }
@@ -430,13 +445,13 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 /* Цвет ребёнка (решения 88 и 92): семь цветов радуги, все ≥ 3:1 на белом. */
 .child-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; flex: none; }
 .child-tone { border-left-width: 6px; }
-.child-dot--red { background: #d32f2f; }       .child--red { border-left-color: #d32f2f; }
-.child-dot--orange { background: #e65100; }    .child--orange { border-left-color: #e65100; }
-.child-dot--yellow { background: #a67c00; }    .child--yellow { border-left-color: #a67c00; }
-.child-dot--green { background: #2e7d32; }     .child--green { border-left-color: #2e7d32; }
-.child-dot--lightblue { background: #0288d1; } .child--lightblue { border-left-color: #0288d1; }
-.child-dot--blue { background: #283593; }      .child--blue { border-left-color: #283593; }
-.child-dot--violet { background: #7b1fa2; }    .child--violet { border-left-color: #7b1fa2; }
+.child-dot--red { background: var(--c-red); }       .child--red { border-left-color: var(--c-red); }
+.child-dot--orange { background: var(--c-orange); }    .child--orange { border-left-color: var(--c-orange); }
+.child-dot--yellow { background: var(--c-yellow); }    .child--yellow { border-left-color: var(--c-yellow); }
+.child-dot--green { background: var(--c-green); }     .child--green { border-left-color: var(--c-green); }
+.child-dot--lightblue { background: var(--c-lightblue); } .child--lightblue { border-left-color: var(--c-lightblue); }
+.child-dot--blue { background: var(--c-blue); }      .child--blue { border-left-color: var(--c-blue); }
+.child-dot--violet { background: var(--c-violet); }    .child--violet { border-left-color: var(--c-violet); }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
@@ -452,12 +467,12 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .choice--swatches .choice__item:has(input:checked) { box-shadow: none; }
 
 /* Прошедшее неотмеченное занятие (решение 86). */
-.row--lesson.is-due { background: #fff4d6; border-top-color: var(--warn); border-right-color: var(--warn); border-bottom-color: var(--warn); }
+.row--lesson.is-due { background: var(--due-bg); border-top-color: var(--warn); border-right-color: var(--warn); border-bottom-color: var(--warn); }
 .row--lesson.is-due:not(.child-tone) { border-left-color: var(--warn); }
 .row__due { margin: 0; width: 100%; color: var(--warn); font-weight: 600; font-size: 0.9375rem; }
 .week__day.has-unmarked::before {
   content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
-  background: #d97706; box-shadow: 0 0 0 2px var(--surface);
+  background: var(--due-dot); box-shadow: 0 0 0 2px var(--surface);
 }
 
 /* «Оплачено в ноябре» (решение 94). */
@@ -470,9 +485,9 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 
 /* Группы в «Оплатах» (решение 95): просрочено — красноватый фон, к оплате — голубой, оплачено — зелёный. */
 .pay-group { margin-top: 16px; padding: 12px; border-radius: var(--radius); }
-.pay-group--overdue { background: #fbe6e4; }
-.pay-group--due { background: #e3edf8; }
-.pay-group--paid { background: #e2f2e7; }
+.pay-group--overdue { background: var(--tint-overdue); }
+.pay-group--due { background: var(--tint-pay); }
+.pay-group--paid { background: var(--tint-lessons); }
 .pay-group__title { margin: 0 0 8px; font-size: 1.0625rem; font-weight: 700; }
 .pay-group--overdue .pay-group__title { color: var(--danger); }
 .pay-group--due .pay-group__title { color: var(--primary); }
@@ -519,3 +534,67 @@ details.pay-group[open] .pay-group__summary { margin-bottom: 8px; }
 /* Решение 113: «Отправить расписание недели», предпросмотр картинки. */
 .share-week { margin-top: 8px; }
 .share-preview { display: block; width: 100%; height: auto; margin: 8px 0 12px; border: 1px solid var(--border); border-radius: 12px; }
+
+/* Решение 121: тёмная тема. «Как в системе» — по настройке телефона (атрибута data-theme нет);
+   «Светлая» и «Тёмная» — атрибут data-theme у <html>. Значения переменных в обоих местах одинаковые
+   (тест сверяет). Контраст текста ≥ 4,5:1, цветов детей и границ полей ≥ 3:1. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121417;
+    --surface: #1e2126;
+    --surface-2: #272b31;
+    --text: #e8eaed;
+    --muted: #aab1bc;
+    --primary: #8ab4f8;
+    --primary-text: #0d1b2e;
+    --danger: #f28b82;
+    --border: #3d434c;
+    --focus: #8ab4f8;
+    --backdrop: rgba(0, 0, 0, 0.6);
+    --warn: #f6b26b;
+    --ok: #81c995;
+    --field-border: #7d8590;
+    --toast-bg: #e8eaed;
+    --toast-text: #1b1d21;
+    --badge-due-bg: #1d3557;  --badge-due-text: #c6dafc;
+    --badge-paid-bg: #1b3a26; --badge-paid-text: #b7e1c1;
+    --badge-overdue-bg: #4a1f1c; --badge-overdue-text: #f6c4bf;
+    --tint-pay: #18263a;
+    --tint-lessons: #172a1f;
+    --tint-overdue: #331b1b;
+    --due-bg: #3a2f12;
+    --due-dot: #f0a030;
+    --c-red: #ef5350; --c-orange: #ff8a3d; --c-yellow: #e0b000; --c-green: #66bb6a;
+    --c-lightblue: #4fc3f7; --c-blue: #7986cb; --c-violet: #ba68c8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121417;
+  --surface: #1e2126;
+  --surface-2: #272b31;
+  --text: #e8eaed;
+  --muted: #aab1bc;
+  --primary: #8ab4f8;
+  --primary-text: #0d1b2e;
+  --danger: #f28b82;
+  --border: #3d434c;
+  --focus: #8ab4f8;
+  --backdrop: rgba(0, 0, 0, 0.6);
+  --warn: #f6b26b;
+  --ok: #81c995;
+  --field-border: #7d8590;
+  --toast-bg: #e8eaed;
+  --toast-text: #1b1d21;
+  --badge-due-bg: #1d3557;  --badge-due-text: #c6dafc;
+  --badge-paid-bg: #1b3a26; --badge-paid-text: #b7e1c1;
+  --badge-overdue-bg: #4a1f1c; --badge-overdue-text: #f6c4bf;
+  --tint-pay: #18263a;
+  --tint-lessons: #172a1f;
+  --tint-overdue: #331b1b;
+  --due-bg: #3a2f12;
+  --due-dot: #f0a030;
+  --c-red: #ef5350; --c-orange: #ff8a3d; --c-yellow: #e0b000; --c-green: #66bb6a;
+  --c-lightblue: #4fc3f7; --c-blue: #7986cb; --c-violet: #ba68c8;
+  color-scheme: dark;
+}

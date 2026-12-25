@@ -86,6 +86,8 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
   // Свой плагин оболочки (MainActivity): передаёт занятия виджету. В старой оболочке
   // его может не быть — тогда виджета нет и передавать нечего.
   const Widget = cap?.Plugins?.KruzhkaWidget ?? null;
+  // Встроенный плагин Capacitor 8: цвет значков строки состояния и навигации (решение 121).
+  const SystemBars = cap?.Plugins?.SystemBars ?? null;
 
   let channelReady = null;
   const ensureChannel = () => {
@@ -233,6 +235,12 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
         Widget.addListener('open', (e) => { if (e?.tab === 'home') fn('home'); });
       },
     } : null,
+
+    /** Решение 121: тёмный фон — светлые значки строки состояния, и наоборот. */
+    async setSystemBars(dark) {
+      if (!SystemBars) return;
+      await SystemBars.setStyle({ style: dark ? 'DARK' : 'LIGHT' });
+    },
 
     exitApp() {
       return App.exitApp();

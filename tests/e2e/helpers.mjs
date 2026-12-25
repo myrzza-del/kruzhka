@@ -59,8 +59,8 @@ export async function launchBrowser() {
 /**
  * Новая страница с записью: внешние запросы, ошибки консоли, ошибки страницы, нарушения CSP.
  */
-export async function openApp(browser, baseUrl, { width = 390, height = 844, onboarded = true, timezoneId = 'Europe/Moscow', time = null } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'ru-RU', timezoneId });
+export async function openApp(browser, baseUrl, { width = 390, height = 844, onboarded = true, timezoneId = 'Europe/Moscow', time = null, colorScheme = 'light' } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'ru-RU', timezoneId, colorScheme });
   if (onboarded) await seedOnboarded(context);
   const page = await context.newPage();
   if (time) await page.clock.setFixedTime(new Date(time));

@@ -7,6 +7,7 @@ import { isActive } from '../domain/clubs.js';
 import { CHILD_KIND_LABELS, inMonth, INSTITUTION_TYPE_LABELS } from '../domain/labels.js';
 import { lastMonthSpending } from '../domain/payments.js';
 import { h } from '../ui/dom.js';
+import { radioField } from '../ui/form.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { breaksBlock } from './breaks.js';
 import { openChildForm } from './childForm.js';
@@ -90,6 +91,20 @@ function spendingBlock(ctx) {
           h('span', { text: 'Всего' }), h('span', { 'data-role': 'spending-total', text: formatMoney(s.total) }))));
 }
 
+/** «Оформление» (решение 121): тема меняется сразу, без кнопки «Сохранить». */
+function themeBlock(ctx) {
+  const field = radioField({
+    label: 'Тема', name: 'theme', value: ctx.store.settings().theme,
+    options: [{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }],
+  });
+  field.el.addEventListener('change', async () => {
+    await ctx.act((tx) => tx.updateSettings({ theme: field.value() }));
+    // Экран перерисован — фокус возвращается на выбранный вариант (работа с клавиатуры).
+    document.querySelector('[data-role=theme] input:checked')?.focus();
+  });
+  return block('sec-theme', 'Оформление', null, null, h('div', { class: 'card', 'data-role': 'theme' }, field.el));
+}
+
 export function renderMore(ctx) {
   const children = ctx.store.all('children');
   const active = children.filter(isActive);
@@ -130,6 +145,7 @@ export function renderMore(ctx) {
         onClick: () => openReminderSettings(ctx),
       }))),
     widgetBlock(ctx),
+    themeBlock(ctx),
     block('sec-help', 'Помощь', null, null,
       h('ul', { class: 'list' }, rowButton({
         title: 'Как пользоваться Кружкой',

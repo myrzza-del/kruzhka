@@ -17,7 +17,9 @@ import { safeHttpUrl } from '../core/url.js';
 // Версия 7: преподаватель, место, кабинет; переносы занятий; отметка «Отменено» (решения 103, 104).
 // Версия 8: прежние графики кружка — новый график с выбранной даты (решение 105).
 // Версия 9: каникулы и болезни ребёнка (решение 106).
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
+/** Оформление (решение 121): как в системе, светлая, тёмная. */
+export const THEMES = ['system', 'light', 'dark'];
 export const BREAK_KINDS = ['vacation', 'sick'];
 // Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
@@ -227,6 +229,7 @@ export const SETTINGS_FIELDS = {
   reminderTime: v.time(),
   reminderOffsets: v.offsets(),
   lastBackupAt: v.tsOrNull(),
+  theme: v.oneOf(THEMES),
   updatedAt: v.ts(),
 };
 
@@ -253,6 +256,7 @@ export function defaultSettings(nowIso) {
     reminderTime: '19:00',
     reminderOffsets: [3, 1, 0],
     lastBackupAt: null,
+    theme: 'system',
     updatedAt: nowIso,
   };
 }
@@ -435,6 +439,8 @@ export const MIGRATIONS = {
   8: (d) => ({ ...d, children: Array.isArray(d.children) ? d.children.map((x) => ({ ...x, breaks: [] })) : d.children }),
   // 9 → 10: комментария у кружков ещё нет (решение 118).
   9: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, comment: '' })) : d.clubs }),
+  // 10 → 11: оформление «как в системе» (решение 121).
+  10: (d) => ({ ...d, settings: d.settings && typeof d.settings === 'object' ? { ...d.settings, theme: 'system' } : d.settings }),
 };
 
 /**

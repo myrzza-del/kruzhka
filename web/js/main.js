@@ -1,5 +1,6 @@
 // Точка входа: загрузка данных, первый запуск, нижнее меню, кнопка «Назад».
 
+import { watchTheme } from './ui/theme.js';
 import { createBackground } from './app/background.js';
 import { createContext } from './app/context.js';
 import { backAction, HOME_TAB } from './core/back.js';
@@ -102,7 +103,9 @@ async function start() {
     }));
   }
 
+  const syncTheme = watchTheme(() => store.settings().theme, platform);
   store.subscribe(() => {
+    syncTheme();
     if (!main.isConnected) return;
     // После «Стереть все данные» приложение снова как при первом запуске.
     if (!store.settings().onboarded) {

@@ -239,7 +239,7 @@ test('К1: на стенде, как на телефоне, registerPlugin не�
   const { context, page, log } = await openNative({ onboarded: false });
   try {
     assert.equal(await page.evaluate(() => typeof window.Capacitor.registerPlugin), 'undefined');
-    assert.equal(await page.evaluate(() => Object.keys(window.Capacitor.Plugins).sort().join(',')), 'App,AppLauncher,Filesystem,KruzhkaWidget,LocalNotifications,Preferences,Share');
+    assert.equal(await page.evaluate(() => Object.keys(window.Capacitor.Plugins).sort().join(',')), 'App,AppLauncher,CapacitorCookies,CapacitorHttp,Filesystem,KruzhkaWidget,LocalNotifications,Preferences,Share,SystemBars,WebView');
     assert.equal(plain(await page.locator('.welcome__title').textContent()), 'Кружка');
     assert.deepEqual(log.errors, []);
   } finally {
@@ -481,3 +481,25 @@ test('решение 113: картинки «Поделиться» на «те�
     await context.close();
   }
 });
+
+test('решение 121: значки строки состояния — под тему: «Как в системе», затем «Тёмная» и «Светлая»', async () => {
+  const { context, page, log } = await openNative({ time: '2026-12-09T07:00:00Z' });
+  try {
+    const styles = async () => (await calls(page, 'setStyle')).filter((c) => c.plugin === 'SystemBars').map((c) => c.arg.style);
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.method === 'setStyle'));
+    assert.deepEqual(await styles(), ['LIGHT'], 'телефон в светлой теме');
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    await page.locator('[data-role=theme]').getByText('Тёмная', { exact: true }).click();
+    await page.waitForFunction(() => window.__native.calls.filter((c) => c.method === 'setStyle').length === 2);
+    await page.locator('[data-role=theme]').getByText('Светлая', { exact: true }).click();
+    await page.waitForFunction(() => window.__native.calls.filter((c) => c.method === 'setStyle').length === 3);
+    await page.locator('[data-role=theme]').getByText('Как в системе', { exact: true }).click();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForFunction(() => window.__native.calls.filter((c) => c.method === 'setStyle').length === 4);
+    assert.deepEqual(await styles(), ['LIGHT', 'DARK', 'LIGHT', 'DARK'], 'без лишних вызовов; смена темы телефона — следом');
+    assert.deepEqual(log.errors, []);
+  } finally {
+    await context.close();
+  }
+});
+

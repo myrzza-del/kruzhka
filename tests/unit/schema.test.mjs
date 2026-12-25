@@ -220,7 +220,8 @@ test('миграция 1 → 9: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 10);
+  assert.equal(v2.schemaVersion, 11);
+  assert.equal(v2.settings.theme, 'system', 'решение 121');
   assert.equal(v2.clubs[0].comment, '', 'решение 118');
   assert.deepEqual(v2.children[0].breaks, []);
   assert.deepEqual(v2.clubs[0].pastSchedules, []);
@@ -234,7 +235,7 @@ test('миграция 1 → 9: старые данные открываются
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 10);
+  assert.equal(SCHEMA_VERSION, 11);
 });
 
 test('миграция 2 → 4: цвета детям по порядку добавления, порядок записей не меняется', () => {

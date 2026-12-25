@@ -159,6 +159,18 @@ describe('обход всех экранов и окон', () => {
     });
   }
 
+  // Решение 121: тот же обход в тёмной теме телефона («Как в системе»).
+  test('тёмная тема телефона, 360 px: контраст ≥ 4,5:1 на всех экранах и в окнах', async () => {
+    await withApp({ width: 360, height: 800, colorScheme: 'dark' }, async (app) => {
+      const { page } = app;
+      await seedHostile(page);
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(18, 20, 23)', 'тёмный фон');
+      assert.deepEqual(await tour(page), []);
+      assert.deepEqual(app.log.consoleErrors, []);
+      assert.deepEqual(await app.cspViolations(), []);
+    });
+  });
+
   test('первый запуск и сообщение: контраст и подписи', async () => {
     await withApp({ onboarded: false }, async ({ page }) => {
       assert.deepEqual(await auditStop(page, 'Приветствие'), []);

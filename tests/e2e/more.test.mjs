@@ -348,3 +348,38 @@ describe('решение 111: «Помощь»', () => {
     });
   }
 });
+
+describe('решение 121: «Оформление» — как в системе, светлая, тёмная', () => {
+  test('выбор темы меняет цвета сразу и сохраняется после перезапуска; «Как в системе» следует телефону', async () => {
+    const app = await openApp(browser, server.url, { colorScheme: 'dark' });
+    try {
+      const { page } = app;
+      const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const DARK = 'rgb(18, 20, 23)';
+      const LIGHT = 'rgb(244, 245, 247)';
+      assert.equal(await bg(), DARK, 'по умолчанию — как в системе (телефон в тёмной теме)');
+      await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+      const block = page.locator('[data-role=theme]');
+      assert.equal(await block.getByLabel('Как в системе').isChecked(), true);
+      await block.getByText('Светлая', { exact: true }).click();
+      assert.equal(await bg(), LIGHT);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+      assert.equal(await page.locator('[data-role=theme] input:checked').evaluate((el) => el === document.activeElement), true, 'фокус на выбранном');
+      await page.reload();
+      await page.locator('.tabbar').waitFor();
+      assert.equal(await bg(), LIGHT, 'после перезапуска — светлая, хотя телефон в тёмной');
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+      await page.locator('[data-role=theme]').getByText('Тёмная', { exact: true }).click();
+      assert.equal(await bg(), DARK, 'тёмная, хотя телефон в светлой');
+      await page.locator('[data-role=theme]').getByText('Как в системе', { exact: true }).click();
+      assert.equal(await bg(), LIGHT);
+      await page.emulateMedia({ colorScheme: 'dark' });
+      assert.equal(await bg(), DARK, 'сменили тему телефона — приложение следом');
+      assert.deepEqual(app.log.consoleErrors, []);
+      assert.deepEqual(await app.cspViolations(), []);
+    } finally {
+      await app.context.close();
+    }
+  });
+});

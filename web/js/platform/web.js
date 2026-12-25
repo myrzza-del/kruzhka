@@ -79,6 +79,9 @@ export function createWebPlatform(win = globalThis) {
     storage: createStorage(),
     notifications: createNotifications(),
 
+    /** Строки состояния у браузера нет (решение 121). */
+    async setSystemBars() {},
+
     /** Открывает кабинет оплаты во внешнем браузере. Только http/https. */
     async openUrl(url) {
       const safe = safeHttpUrl(url);
