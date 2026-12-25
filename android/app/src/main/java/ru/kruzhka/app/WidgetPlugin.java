@@ -9,6 +9,7 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import java.util.List;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
@@ -57,33 +58,51 @@ public class WidgetPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Имена видов для приложения (решение 122); индекс — LessonsWidget.KIND_*. */
+    static final String[] KINDS = { "today", "next", "week" };
+
+    static int kind(String name) {
+        for (int i = 0; i < KINDS.length; i++) if (KINDS[i].equals(name)) return i;
+        return LessonsWidget.KIND_TODAY;
+    }
+
     /**
-     * registered — Android знает виджет приложения; pinSupported — оболочка умеет ставить
-     * виджет по запросу приложения; placed — сколько виджетов уже на экране.
+     * registered — Android знает виджет «Сегодня»; pinSupported — оболочка умеет ставить
+     * виджет по запросу приложения; placed — сколько виджетов «Сегодня» на экране;
+     * kinds — то же по каждому размеру: { today: {registered, placed}, next: …, week: … }.
      */
     @PluginMethod
     public void status(PluginCall call) {
         Context context = getContext();
         AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-        ComponentName cn = new ComponentName(context, LessonsWidget.class);
-        boolean registered = false;
-        for (AppWidgetProviderInfo info : mgr.getInstalledProvidersForPackage(context.getPackageName(), null)) {
-            if (cn.equals(info.provider)) registered = true;
+        List<AppWidgetProviderInfo> installed = mgr.getInstalledProvidersForPackage(context.getPackageName(), null);
+        JSObject kinds = new JSObject();
+        for (int k = 0; k < KINDS.length; k++) {
+            ComponentName cn = new ComponentName(context, LessonsWidget.PROVIDERS[k]);
+            boolean registered = false;
+            for (AppWidgetProviderInfo info : installed) if (cn.equals(info.provider)) registered = true;
+            JSObject one = new JSObject();
+            one.put("registered", registered);
+            one.put("placed", mgr.getAppWidgetIds(cn).length);
+            kinds.put(KINDS[k], one);
         }
+        JSObject today = kinds.getJSObject("today");
         JSObject r = new JSObject();
-        r.put("registered", registered);
+        r.put("registered", today != null && today.optBoolean("registered"));
         r.put("pinSupported", mgr.isRequestPinAppWidgetSupported());
-        r.put("placed", mgr.getAppWidgetIds(cn).length);
+        r.put("placed", today == null ? 0 : today.optInt("placed"));
+        r.put("kinds", kinds);
         call.resolve(r);
     }
 
-    /** Просит оболочку поставить виджет; requested = false, если оболочка этого не умеет. */
+    /** Просит оболочку поставить виджет нужного размера (kind: today, next, week); requested = false, если не умеет. */
     @PluginMethod
     public void pin(PluginCall call) {
         Context context = getContext();
         AppWidgetManager mgr = AppWidgetManager.getInstance(context);
+        Class<?> provider = LessonsWidget.PROVIDERS[kind(call.getString("kind", "today"))];
         boolean requested = mgr.isRequestPinAppWidgetSupported()
-            && mgr.requestPinAppWidget(new ComponentName(context, LessonsWidget.class), null, null);
+            && mgr.requestPinAppWidget(new ComponentName(context, provider), null, null);
         JSObject r = new JSObject();
         r.put("requested", requested);
         call.resolve(r);

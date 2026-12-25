@@ -228,8 +228,8 @@ export function createCapacitorPlatform(cap = globalThis.Capacitor, { userAgent 
       update: (data) => Widget.update({ data }),
       /** Решение 110: { registered, pinSupported, placed } — для «Ещё» → «Виджет». */
       status: () => Widget.status(),
-      /** Просит оболочку поставить виджет: { requested }. */
-      pin: () => Widget.pin(),
+      /** Просит оболочку поставить виджет: { requested }. kind — today, next или week (решение 122). */
+      pin: (kind = 'today') => Widget.pin({ kind }),
       /** Решение 112: нажатие на виджет — fn('home'). Событие сохраняется до подписки. */
       onOpen(fn) {
         Widget.addListener('open', (e) => { if (e?.tab === 'home') fn('home'); });

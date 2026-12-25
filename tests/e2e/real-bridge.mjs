@@ -114,8 +114,15 @@ export function installFakeAndroid({ permission = 'prompt', openCompleted = true
     SystemBars: { setStyle: () => ({}) },
     KruzhkaWidget: {
       update: () => ({}),
-      status: () => ({ ...widget, placed: widget.placed }),
-      pin: () => { if (!widget.pinSupported) return { requested: false }; widget.placed += 1; return { requested: true }; },
+      status: () => (widget.legacy ? { ...widget } : {
+        ...widget,
+        kinds: Object.fromEntries(['today', 'next', 'week'].map((k) => [k, { registered: widget.registered, placed: widget.byKind?.[k] ?? (k === 'today' ? widget.placed : 0) }])),
+      }),
+      pin: ({ kind = 'today' } = {}) => {
+        if (!widget.pinSupported) return { requested: false };
+        widget.byKind = { ...widget.byKind, [kind]: (widget.byKind?.[kind] ?? (kind === 'today' ? widget.placed : 0)) + 1 };
+        return { requested: true };
+      },
     },
   };
   window.androidBridge = {

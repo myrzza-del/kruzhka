@@ -117,9 +117,22 @@ test('решение 110: адаптер — status и pin идут в плаг�
   const plugin = () => ({ addListener() {} });
   const base = { Preferences: plugin(), LocalNotifications: plugin(), App: plugin(), Share: plugin(), Filesystem: plugin(), AppLauncher: plugin() };
   const p = createCapacitorPlatform({ Plugins: { ...base, KruzhkaWidget: {
-    update: async () => {}, status: async () => { calls.push('status'); return { registered: true, pinSupported: true, placed: 0 }; }, pin: async () => { calls.push('pin'); return { requested: true }; },
+    update: async () => {}, status: async () => { calls.push('status'); return { registered: true, pinSupported: true, placed: 0 }; }, pin: async (arg) => { calls.push(`pin ${arg.kind}`); return { requested: true }; },
   } } });
   assert.deepEqual(await p.widget.status(), { registered: true, pinSupported: true, placed: 0 });
   assert.deepEqual(await p.widget.pin(), { requested: true });
-  assert.deepEqual(calls, ['status', 'pin']);
+  assert.deepEqual(await p.widget.pin('week'), { requested: true });
+  assert.deepEqual(calls, ['status', 'pin today', 'pin week']);
+});
+
+test('решение 122: состояние по размеру — новая оболочка (kinds) и старая (только «Сегодня»)', async () => {
+  const { kindStatus, widgetManual } = await import('../../web/js/screens/widgetBlock.js');
+  const fresh = { registered: true, pinSupported: false, placed: 1, kinds: { today: { registered: true, placed: 1 }, next: { registered: true, placed: 0 }, week: { registered: false, placed: 0 } } };
+  assert.deepEqual(kindStatus(fresh, 'next'), { registered: true, placed: 0, pinSupported: false });
+  assert.deepEqual(kindStatus(fresh, 'week'), { registered: false, placed: 0, pinSupported: false });
+  const legacy = { registered: true, pinSupported: true, placed: 2 };
+  assert.equal(kindStatus(legacy, 'today'), legacy);
+  assert.equal(kindStatus(legacy, 'week'), null);
+  assert.equal(kindStatus(null, 'today'), null);
+  assert.equal(widgetManual('Ближайшее занятие'), 'Долгое нажатие на рабочий стол → «Виджеты» → «Кружка» → «Ближайшее занятие».');
 });

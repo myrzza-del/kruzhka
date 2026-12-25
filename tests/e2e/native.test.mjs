@@ -369,26 +369,26 @@ test('решение 108: виджет получает занятия чере�
 test('решение 110: «Ещё» → «Виджет» — состояние и кнопка «Добавить»: запрос системе или подсказка, если оболочка не умеет', async () => {
   for (const [widget, check] of [
     [{}, async (page) => {
-      assert.equal(plain(await page.locator('[data-role=widget-status]').textContent()), 'На экране виджета нет');
-      await page.locator('[data-role=widget-add]').click();
+      assert.equal(plain(await page.locator('[data-role=widget-status][data-kind=today]').textContent()), 'На экране виджета нет');
+      await page.locator('[data-role=widget-add][data-kind=today]').click();
       await page.locator('.toast', { hasText: 'Подтвердите добавление на экране телефона' }).waitFor();
       assert.equal((await calls(page, 'pin')).length, 1);
     }],
     [{ pinSupported: false, registered: false }, async (page) => {
-      assert.equal(plain(await page.locator('[data-role=widget-status]').textContent()), 'Android не видит виджет приложения');
-      await page.locator('[data-role=widget-add]').click();
+      assert.equal(plain(await page.locator('[data-role=widget-status][data-kind=today]').textContent()), 'Android не видит виджет приложения');
+      await page.locator('[data-role=widget-add][data-kind=today]').click();
       const sheet = page.getByRole('dialog', { name: 'Добавить виджет' });
       assert.match(plain(await sheet.locator('[data-role=widget-manual]').textContent()), /«Виджеты» → «Кружка»/);
       assert.equal(plain(await sheet.locator('[data-role=widget-diag]').textContent()), 'Для разработчика. Android не видит виджет приложения. Запрос на добавление не поддерживается.');
     }],
     [{ placed: 2 }, async (page) => {
-      assert.equal(plain(await page.locator('[data-role=widget-status]').textContent()), 'На экране: 2');
+      assert.equal(plain(await page.locator('[data-role=widget-status][data-kind=today]').textContent()), 'На экране: 2');
     }],
   ]) {
     const { context, page, log } = await openNative({ widget });
     try {
       await page.getByRole('button', { name: 'Ещё', exact: true }).click();
-      await page.locator('[data-role=widget-status]').filter({ hasNotText: 'Проверяю' }).waitFor();
+      await page.locator('[data-role=widget-status][data-kind=today]').filter({ hasNotText: 'Проверяю' }).waitFor();
       await check(page);
       assert.deepEqual(log.errors, []);
     } finally {
@@ -500,6 +500,35 @@ test('решение 121: значки строки состояния — по�
     assert.deepEqual(log.errors, []);
   } finally {
     await context.close();
+  }
+});
+
+test('решение 122: «Ещё» → «Виджеты» — три размера, у каждого своё состояние и свой запрос; старая оболочка — только «Сегодня»', async () => {
+  const { context, page, log } = await openNative({ widget: { byKind: { week: 1 } } });
+  try {
+    await page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    const status = (k) => page.locator(`[data-role=widget-status][data-kind=${k}]`);
+    await status('week').filter({ hasNotText: 'Проверяю' }).waitFor();
+    assert.deepEqual(await page.locator('[data-role=widget-add] .row__title').allTextContents(),
+      ['Добавить «Занятия на сегодня» (3×2)', 'Добавить «Ближайшее занятие» (2×1)', 'Добавить «Занятия на неделю» (4×3)']);
+    assert.equal(plain(await status('next').textContent()), 'На экране виджета нет');
+    assert.equal(plain(await status('week').textContent()), 'На экране: 1');
+    await page.locator('[data-role=widget-add][data-kind=next]').click();
+    await page.locator('.toast', { hasText: 'Подтвердите добавление на экране телефона' }).waitFor();
+    assert.deepEqual((await calls(page, 'pin')).map((c) => c.arg), [{ kind: 'next' }]);
+    assert.deepEqual(log.errors, []);
+  } finally {
+    await context.close();
+  }
+  const old = await openNative({ widget: { legacy: true, pinSupported: false } });
+  try {
+    await old.page.getByRole('button', { name: 'Ещё', exact: true }).click();
+    await old.page.locator('[data-role=widget-status][data-kind=today]').filter({ hasNotText: 'Проверяю' }).waitFor();
+    assert.equal(await old.page.locator('[data-role=widget-add]:visible').count(), 1, 'оболочка 1.0 знает только «Сегодня»');
+    await old.page.locator('[data-role=widget-add][data-kind=today]').click();
+    assert.match(plain(await old.page.locator('[data-role=widget-manual]').textContent()), /«Кружка» → «Занятия на сегодня»/);
+  } finally {
+    await old.context.close();
   }
 });
 

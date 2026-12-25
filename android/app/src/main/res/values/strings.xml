@@ -6,5 +6,9 @@
     <string name="custom_url_scheme">ru.kruzhka.app</string>
     <string name="widget_label">Занятия на сегодня</string>
     <string name="widget_description">Занятия на сегодня: все дети или один ребёнок</string>
+    <string name="widget_next_label">Ближайшее занятие</string>
+    <string name="widget_next_description">Ближайшее занятие: когда и какое</string>
+    <string name="widget_week_label">Занятия на неделю</string>
+    <string name="widget_week_description">Занятия на 7 дней: все дети или один ребёнок</string>
     <string name="widget_open_app">Откройте Кружку, чтобы показать занятия</string>
 </resources>

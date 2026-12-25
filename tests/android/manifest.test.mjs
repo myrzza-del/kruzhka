@@ -78,11 +78,11 @@ test('без usesCleartextTraffic и без своей сетевой полит
   assert.equal(appAttr('networkSecurityConfig'), null);
 });
 
-test('наружу открыты только экран запуска и виджет (решение 109); остальные компоненты закрыты', () => {
+test('наружу открыты только экран запуска и три виджета (решения 109, 122); остальные компоненты закрыты', () => {
   const list = components();
   assert.ok(list.length > 0, 'компоненты найдены');
   const open = list.filter((c) => isTrue(c.exported));
-  assert.deepEqual(open.map((c) => c.name).sort(), ['ru.kruzhka.app.LessonsWidget', 'ru.kruzhka.app.MainActivity']);
+  assert.deepEqual(open.map((c) => c.name).sort(), ['ru.kruzhka.app.LessonsWidget', 'ru.kruzhka.app.MainActivity', 'ru.kruzhka.app.NextLessonWidget', 'ru.kruzhka.app.WeekWidget']);
   // Компонент без exported и с intent-filter на targetSdk 31+ собрать нельзя; без
   // intent-filter он закрыт по умолчанию. Проверяем, что таких «неявных» нет с фильтрами.
   for (const c of list) {
@@ -117,15 +117,17 @@ test('ContextCompat.registerReceiver вызывает только плагин 
 
 test('решения 108–109: виджет открыт для оболочки, но принимает только APPWIDGET_UPDATE; нажатия — в закрытый приёмник', () => {
   const list = components();
-  const w = list.find((c) => c.name === 'ru.kruzhka.app.LessonsWidget');
-  assert.ok(w, 'приёмник виджета есть');
-  assert.equal(w.kind, 'receiver');
-  assert.equal(isTrue(w.exported), true, 'иначе MagicOS не показывает виджет в списке');
-  assert.equal(w.intentFilter, true);
-  const start = tree.indexOf('ru.kruzhka.app.LessonsWidget');
-  const block = tree.slice(start, tree.indexOf('E: receiver', start));
-  assert.deepEqual([...block.matchAll(/E: action[\s\S]*?android:name\([^)]*\)="([^"]+)"/g)].map((m) => m[1]), ['android.appwidget.action.APPWIDGET_UPDATE']);
-  assert.match(block, /android\.appwidget\.provider/);
+  for (const name of ['LessonsWidget', 'NextLessonWidget', 'WeekWidget']) {
+    const w = list.find((c) => c.name === `ru.kruzhka.app.${name}`);
+    assert.ok(w, `приёмник виджета ${name} есть`);
+    assert.equal(w.kind, 'receiver');
+    assert.equal(isTrue(w.exported), true, 'иначе MagicOS не показывает виджет в списке');
+    assert.equal(w.intentFilter, true);
+    const start = tree.indexOf(`ru.kruzhka.app.${name}"`);
+    const block = tree.slice(start, tree.indexOf('E: receiver', start));
+    assert.deepEqual([...block.matchAll(/E: action[\s\S]*?android:name\([^)]*\)="([^"]+)"/g)].map((m) => m[1]), ['android.appwidget.action.APPWIDGET_UPDATE'], name);
+    assert.match(block, /android\.appwidget\.provider/);
+  }
   const a = list.find((c) => c.name === 'ru.kruzhka.app.WidgetActionReceiver');
   assert.ok(a, 'приёмник нажатий есть');
   assert.equal(isTrue(a.exported), false);

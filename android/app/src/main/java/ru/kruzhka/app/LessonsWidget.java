@@ -4,14 +4,17 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.time.LocalDate;
@@ -23,7 +26,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Виджет «Занятия на сегодня» (решение 108): занятия выбранного ребёнка или всех детей,
+ * Виджеты Кружки (решения 108 и 122). Этот класс — «Занятия на сегодня» (3×2); его
+ * наследники NextLessonWidget («Ближайшее занятие», 2×1) и WeekWidget («Неделя», 4×3)
+ * отличаются только разметкой и тем, что показывают. Общее у всех: занятия выбранного
+ * ребёнка или всех детей,
  * нажатие на имя переключает ребёнка, нажатие на остальное открывает приложение.
  * Данные приходят из приложения (WidgetPlugin) на 14 дней вперёд; сегодняшний день
  * виджет выбирает сам. Сети и разрешений не нужно.
@@ -38,18 +44,43 @@ public class LessonsWidget extends AppWidgetProvider {
     static final String KEY_DATA = "data";
     static final String ACTION_NEXT_CHILD = "ru.kruzhka.app.WIDGET_NEXT_CHILD";
 
-    /** Перерисовать все виджеты (после новых данных из приложения). */
+    static final int KIND_TODAY = 0;
+    static final int KIND_NEXT = 1;
+    static final int KIND_WEEK = 2;
+    /** Классы виджетов по виду (индекс — KIND_*). */
+    static final Class<?>[] PROVIDERS = { LessonsWidget.class, NextLessonWidget.class, WeekWidget.class };
+
+    /** Вид виджета; наследники переопределяют. */
+    int kind() {
+        return KIND_TODAY;
+    }
+
+    static int[] ids(Context context, AppWidgetManager mgr, int kind) {
+        return mgr.getAppWidgetIds(new ComponentName(context, PROVIDERS[kind]));
+    }
+
+    /** Перерисовать все виджеты всех размеров (после новых данных из приложения). */
     public static void updateAll(Context context) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-        int[] ids = mgr.getAppWidgetIds(new ComponentName(context, LessonsWidget.class));
-        for (int id : ids) render(context, mgr, id);
-        scheduleMidnight(context, ids);
+        for (int kind = 0; kind < PROVIDERS.length; kind++) {
+            int[] ids = ids(context, mgr, kind);
+            for (int id : ids) render(context, mgr, id, kind);
+            scheduleRefresh(context, kind, ids);
+        }
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager mgr, int[] ids) {
-        for (int id : ids) render(context, mgr, id);
-        scheduleMidnight(context, mgr.getAppWidgetIds(new ComponentName(context, LessonsWidget.class)));
+        for (int id : ids) render(context, mgr, id, kind());
+        scheduleRefresh(context, kind(), ids(context, mgr, kind()));
+    }
+
+    /** Вид виджета по его номеру: по классу, который его показывает. */
+    static int kindOf(AppWidgetManager mgr, int id) {
+        AppWidgetProviderInfo info = mgr.getAppWidgetInfo(id);
+        String cls = info == null || info.provider == null ? "" : info.provider.getClassName();
+        for (int kind = 0; kind < PROVIDERS.length; kind++) if (PROVIDERS[kind].getName().equals(cls)) return kind;
+        return KIND_TODAY;
     }
 
     /** Нажатие на имя ребёнка (из WidgetActionReceiver): следующий ребёнок по кругу. */
@@ -58,7 +89,8 @@ public class LessonsWidget extends AppWidgetProvider {
         List<WidgetModel.Child> children = children(readData(prefs));
         String next = WidgetModel.next(prefs.getString(selKey(id), WidgetModel.ALL), children);
         prefs.edit().putString(selKey(id), next).apply();
-        render(context, AppWidgetManager.getInstance(context), id);
+        AppWidgetManager mgr = AppWidgetManager.getInstance(context);
+        render(context, mgr, id, kindOf(mgr, id));
     }
 
     @Override
@@ -118,28 +150,56 @@ public class LessonsWidget extends AppWidgetProvider {
         return out;
     }
 
-    static void render(Context context, AppWidgetManager mgr, int id) {
-        SharedPreferences prefs = prefs(context);
-        JSONObject data = readData(prefs);
-        List<WidgetModel.Child> children = children(data);
-        String sel = prefs.getString(selKey(id), WidgetModel.ALL);
-        LocalDate today = LocalDate.now();
-
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_lessons);
-        views.setTextViewText(R.id.widget_title, WidgetModel.title(today));
-
-        // Текст из приложения ставится как обычный текст: разметка в названиях не работает.
+    /** Строки с точкой цвета ребёнка; заголовки дней — жирным. Текст из приложения — обычный текст. */
+    static CharSequence body(List<WidgetModel.Line> lines) {
         SpannableStringBuilder body = new SpannableStringBuilder();
-        for (WidgetModel.Line line : WidgetModel.lines(lessons(data, today), sel, children)) {
+        for (WidgetModel.Line line : lines) {
             if (body.length() > 0) body.append('\n');
             if (line.color != 0) {
                 int start = body.length();
                 body.append("● ");
                 body.setSpan(new ForegroundColorSpan(line.color), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
+            int start = body.length();
             body.append(line.text);
+            if (line.bold) body.setSpan(new StyleSpan(Typeface.BOLD), start, body.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        views.setTextViewText(R.id.widget_body, body);
+        return body;
+    }
+
+    static void render(Context context, AppWidgetManager mgr, int id, int kind) {
+        SharedPreferences prefs = prefs(context);
+        final JSONObject data = readData(prefs);
+        List<WidgetModel.Child> children = children(data);
+        String sel = prefs.getString(selKey(id), WidgetModel.ALL);
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+        WidgetModel.Days days = (date) -> lessons(data, date);
+
+        // Текст из приложения ставится как обычный текст: разметка в названиях не работает.
+        RemoteViews views;
+        if (kind == KIND_NEXT) {
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_next);
+            WidgetModel.Next next = WidgetModel.next(days, now, sel, children);
+            views.setTextViewText(R.id.widget_title, next.when);
+            SpannableStringBuilder text = new SpannableStringBuilder();
+            if (next.color != 0) {
+                text.append("● ");
+                text.setSpan(new ForegroundColorSpan(next.color), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            text.append(next.text);
+            views.setTextViewText(R.id.widget_body, text);
+            views.setViewVisibility(R.id.widget_body, next.text.isEmpty() ? View.GONE : View.VISIBLE);
+            views.setContentDescription(R.id.widget_root, "Ближайшее занятие: " + next.when + (next.text.isEmpty() ? "" : ", " + next.text));
+        } else if (kind == KIND_WEEK) {
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_week);
+            views.setTextViewText(R.id.widget_title, WidgetModel.weekTitle(today));
+            views.setTextViewText(R.id.widget_body, body(WidgetModel.week(days, today, sel, children)));
+        } else {
+            views = new RemoteViews(context.getPackageName(), R.layout.widget_lessons);
+            views.setTextViewText(R.id.widget_title, WidgetModel.title(today));
+            views.setTextViewText(R.id.widget_body, body(WidgetModel.lines(lessons(data, today), sel, children)));
+        }
 
         String label = WidgetModel.childLabel(sel, children);
         if (label == null) {
@@ -164,23 +224,29 @@ public class LessonsWidget extends AppWidgetProvider {
     }
 
     /**
-     * Перерисовка вскоре после полуночи, чтобы утром виджет показывал новый день.
+     * Перерисовка вскоре после полуночи, чтобы утром виджет показывал новый день, а у
+     * «Ближайшего» — ещё и к началу следующего сегодняшнего занятия (решение 122).
      * Неточный будильник: разрешений не требует (решение 60 — точные не используются).
      */
-    static void scheduleMidnight(Context context, int[] ids) {
+    static void scheduleRefresh(Context context, int kind, int[] ids) {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        Intent update = new Intent(context, LessonsWidget.class)
+        Intent update = new Intent(context, PROVIDERS[kind])
             .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
-        PendingIntent pi = PendingIntent.getBroadcast(context, -1, update,
+        PendingIntent pi = PendingIntent.getBroadcast(context, -1 - kind, update,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (alarms == null) return;
         if (ids.length == 0) {
             alarms.cancel(pi);
             return;
         }
-        long at = LocalDate.now().plusDays(1).atStartOfDay().plusMinutes(1)
-            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        alarms.set(AlarmManager.RTC, at, pi);
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime at = now.toLocalDate().plusDays(1).atStartOfDay().plusMinutes(1);
+        if (kind == KIND_NEXT) {
+            final JSONObject data = readData(prefs(context));
+            LocalDateTime change = WidgetModel.nextChange((date) -> lessons(data, date), now);
+            if (change != null && change.isBefore(at)) at = change.plusSeconds(5);
+        }
+        alarms.set(AlarmManager.RTC, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi);
     }
 }

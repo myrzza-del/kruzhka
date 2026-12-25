@@ -47,6 +47,32 @@
                 android:resource="@xml/widget_lessons_info" />
         </receiver>
 
+        <!-- Решение 122: ещё два размера, открыты по той же причине (решение 109). -->
+        <receiver
+            android:name=".NextLessonWidget"
+            android:label="@string/widget_next_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_info" />
+        </receiver>
+
+        <!-- Решение 122: ещё два размера, открыты по той же причине (решение 109). -->
+        <receiver
+            android:name=".WeekWidget"
+            android:label="@string/widget_week_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_week_info" />
+        </receiver>
+
         <receiver
             android:name=".WidgetActionReceiver"
             android:exported="false" />
