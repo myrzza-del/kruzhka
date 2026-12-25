@@ -31,8 +31,8 @@ test('minSdk 26 (Android 8.0), compile и target SDK 36', async () => {
 test('идентификатор и версия приложения в сборке', async () => {
   const g = await read('android/app/build.gradle');
   assert.match(g, /applicationId "ru\.kruzhka\.app"/);
-  assert.match(g, /versionName "1\.0\.0"/);
-  assert.match(g, /versionCode 1\b/);
+  assert.match(g, /versionName "1\.1\.0"/);
+  assert.match(g, /versionCode 2\b/);
   assert.doesNotMatch(g, /com\.google\.gms|google-services\.json/, 'Google Services не подключаются');
 });
 

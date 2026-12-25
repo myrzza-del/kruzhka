@@ -28,7 +28,7 @@ test('К14: релизный APK не debuggable и не тестовый', () =
   const badging = run(AAPT2, ['dump', 'badging', RELEASE_APK]);
   assert.doesNotMatch(badging, /^application-debuggable/m, 'debuggable');
   assert.doesNotMatch(badging, /testOnly/i);
-  assert.match(badging, /^package: name='ru\.kruzhka\.app' versionCode='1' versionName='1\.0\.0'/m);
+  assert.match(badging, /^package: name='ru\.kruzhka\.app' versionCode='2' versionName='1\.1\.0'/m);
   const tree = run(AAPT2, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', RELEASE_APK]);
   assert.doesNotMatch(tree, /android:debuggable\([^)]*\)=(true|0xffffffff)/);
   assert.match(badging, /^minSdkVersion:'26'$/m);

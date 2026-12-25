@@ -38,8 +38,8 @@ async function files(dir) {
 }
 const sha = async (p) => createHash('sha256').update(await readFile(p)).digest('hex');
 
-test('пакет ru.kruzhka.app, версия 1.0.0 (1), minSdk 26, targetSdk 36', () => {
-  assert.match(badging, /^package: name='ru\.kruzhka\.app' versionCode='1' versionName='1\.0\.0'/m);
+test('пакет ru.kruzhka.app, версия 1.1.0 (2), minSdk 26, targetSdk 36', () => {
+  assert.match(badging, /^package: name='ru\.kruzhka\.app' versionCode='2' versionName='1\.1\.0'/m);
   assert.match(badging, /^minSdkVersion:'26'$/m);
   assert.match(badging, /^targetSdkVersion:'36'$/m);
 });

@@ -72,13 +72,13 @@ certutil -hashfile app-release.aab SHA256
 **APK** (файл уже выровнен, `zipalign` не нужен):
 
 ```
-"%BT%\apksigner.bat" sign --ks kruzhka-release.jks --ks-key-alias kruzhka --out kruzhka-1.0.0.apk app-release-unsigned.apk
+"%BT%\apksigner.bat" sign --ks kruzhka-release.jks --ks-key-alias kruzhka --out kruzhka-1.1.0.apk app-release-unsigned.apk
 ```
 
 **AAB:**
 
 ```
-"%JBR%\jarsigner.exe" -keystore kruzhka-release.jks -signedjar kruzhka-1.0.0.aab app-release.aab kruzhka
+"%JBR%\jarsigner.exe" -keystore kruzhka-release.jks -signedjar kruzhka-1.1.0.aab app-release.aab kruzhka
 ```
 
 Пароль программы спросят сами — вводите его только в своей командной строке.
@@ -127,7 +127,7 @@ git check-ignore android/keystore.properties android/kruzhka-release.jks
 ## 4. Проверить подпись
 
 ```
-"%BT%\apksigner.bat" verify --verbose --print-certs kruzhka-1.0.0.apk
+"%BT%\apksigner.bat" verify --verbose --print-certs kruzhka-1.1.0.apk
 ```
 
 Должно быть `Verified using v2 scheme (APK Signature Scheme v2): true` и данные вашего сертификата.
@@ -138,6 +138,6 @@ git check-ignore android/keystore.properties android/kruzhka-release.jks
 
 ## 5. Установить на телефон
 
-Перекиньте `kruzhka-1.0.0.apk` на телефон (кабель, мессенджер «себе», облако) и откройте файл.
+Перекиньте `kruzhka-1.1.0.apk` на телефон (кабель, мессенджер «себе», облако) и откройте файл.
 MagicOS попросит разрешить установку из этого источника — разрешите для приложения, через которое
 открываете файл. После установки это разрешение можно выключить.

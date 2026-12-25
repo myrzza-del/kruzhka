@@ -220,7 +220,7 @@ describe('данные и «О приложении»', () => {
       await openMore(page);
       await page.locator('[data-role=about]').click();
       const sheet = page.locator('dialog[open]');
-      assert.equal(await text(sheet.locator('[data-role=version]')), 'Кружка Free, версия 1.0.0');
+      assert.equal(await text(sheet.locator('[data-role=version]')), 'Кружка Free, версия 1.1.0');
       const policy = await text(sheet);
       assert.match(policy, /Редакция от 29 ноября 2026 г\./);
       assert.match(policy, /хранятся только на этом телефоне/);
