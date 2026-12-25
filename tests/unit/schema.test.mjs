@@ -25,7 +25,7 @@ function club(childId, extra = {}) {
   return {
     id: ids(), childId, title: 'Шахматы', institutionId: null, payType: 'month', price: 400000, payDay: 5,
     packageSize: null, startDate: '2026-11-03', schedule: [{ weekday: 2, time: '17:00' }, { weekday: 4, time: '17:00' }],
-    payTypeSince: null, skippedMonths: [], teacher: '', place: '', room: '', moves: [], pastSchedules: [], archivedAt: null, ...stamps, ...extra,
+    payTypeSince: null, skippedMonths: [], teacher: '', place: '', room: '', comment: '', moves: [], pastSchedules: [], archivedAt: null, ...stamps, ...extra,
   };
 }
 
@@ -220,7 +220,8 @@ test('миграция 1 → 9: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 9);
+  assert.equal(v2.schemaVersion, 10);
+  assert.equal(v2.clubs[0].comment, '', 'решение 118');
   assert.deepEqual(v2.children[0].breaks, []);
   assert.deepEqual(v2.clubs[0].pastSchedules, []);
   assert.deepEqual([v2.clubs[0].teacher, v2.clubs[0].place, v2.clubs[0].room, v2.clubs[0].moves], ['', '', '', []]);
@@ -233,7 +234,7 @@ test('миграция 1 → 9: старые данные открываются
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 9);
+  assert.equal(SCHEMA_VERSION, 10);
 });
 
 test('миграция 2 → 4: цвета детям по порядку добавления, порядок записей не меняется', () => {
@@ -296,4 +297,19 @@ test('решение 106: каникулы и болезни ребёнка — 
   assert.ok(validateRecord('children', child({ breaks: [b('2026-12-12', '2026-12-07')] })).length, 'конец раньше начала');
   assert.ok(validateRecord('children', child({ breaks: [b('2026-12-07', '2026-12-12', 'trip')] })).length);
   assert.ok(validateRecord('children', child({ breaks: [{ ...b('2026-12-07', '2026-12-12'), note: 'x' }] })).length);
+});
+
+test('решение 118: комментарий кружка — до 200 знаков, миграция 9 → 10 добавляет пустой', () => {
+  const c = child();
+  const k = club(c.id);
+  assert.equal(k.comment, '');
+  assert.deepEqual(validateRecord('clubs', { ...k, comment: 'сменка, форма, вода' }), []);
+  assert.deepEqual(validateRecord('clubs', { ...k, comment: 'я'.repeat(200) }), []);
+  assert.notDeepEqual(validateRecord('clubs', { ...k, comment: 'я'.repeat(201) }), []);
+  const old = { ...k };
+  delete old.comment;
+  const v9 = { ...emptyState(NOW), schemaVersion: 9, children: [c], clubs: [old] };
+  const v10 = migrate(v9);
+  assert.equal(v10.clubs[0].comment, '');
+  assert.deepEqual(validateState(v10), []);
 });

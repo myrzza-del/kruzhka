@@ -9,7 +9,7 @@ import { countdown, monthSummary, nearestPayment, soonAndOverdue } from '../doma
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { attendanceControls } from './attendance.js';
-import { breakNotes, lessonMeta } from './lessons.js';
+import { breakNotes, lessonComment, lessonMeta } from './lessons.js';
 import { childDot, childTone } from './childColor.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
@@ -66,7 +66,8 @@ function lessonRow(ctx, lesson, today) {
     h('p', { class: 'row__time', text: time }),
     h('div', { class: 'row__main' },
       h('p', { class: 'row__title', text: club.title }),
-      h('p', { class: 'row__meta' }, childDot(child), lessonMeta(child, club))),
+      h('p', { class: 'row__meta' }, childDot(child), lessonMeta(child, club)),
+      lessonComment(club)),
     due ? h('p', { class: 'row__due', 'data-role': 'needs-mark', text: 'Занятие прошло — отметьте посещение' }) : null,
     attendanceControls(ctx, { ...lesson, date: today, today, keyPrefix: `att-${club.id}` }),
   );

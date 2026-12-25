@@ -239,6 +239,8 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .row__main { flex: 1; min-width: 0; }
 .row__title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .row__meta { margin: 2px 0 0; color: var(--muted); font-size: 0.9375rem; overflow-wrap: anywhere; }
+/* Решение 118: комментарий кружка под занятием. */
+.row__comment { margin: 2px 0 0; color: var(--muted); font-size: 0.9375rem; font-style: italic; overflow-wrap: anywhere; }
 .row__amount { margin: 0; font-weight: 700; white-space: nowrap; }
 .row__time { margin: 0; font-weight: 700; min-width: 3em; }
 .row--lesson { flex-wrap: wrap; }

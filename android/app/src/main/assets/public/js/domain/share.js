@@ -46,6 +46,7 @@ export function weekPlan({ children, clubs, attendance }, monday, childIds) {
           child: child?.name ?? '',
           color: color(child),
           where: l.club.room ? `каб. ${l.club.room}` : (l.club.place ?? ''),
+          comment: l.club.comment ?? '', // решение 118
         };
       });
     if (lessons.length) days.push({ date, label: dayLabel(date), lessons });

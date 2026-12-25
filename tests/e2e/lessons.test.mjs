@@ -252,6 +252,42 @@ describe('неделя и отметки', () => {
       await assertClean(app);
     });
   });
+
+  test('комментарий кружка (решение 118): до 200 знаков, в окне кружка, под занятием в «Занятиях» и на Главной', async () => {
+    await withApp({}, async (app) => {
+      const { page } = app;
+      await addChild(page);
+      await openLessons(page);
+      await page.getByRole('button', { name: '+ Кружок' }).click();
+      const form = page.locator('dialog[open]');
+      await form.getByLabel('Название').fill('Бассейн');
+      await form.getByLabel('Цена, ₽').fill('4000');
+      await form.getByLabel('День оплаты').fill('5');
+      await form.getByLabel('Дата начала').fill('2026-11-03');
+      await form.getByLabel('Четверг', { exact: true }).check();
+      await form.getByLabel('Время, четверг').fill('17:00');
+      await form.getByLabel('Кабинет').fill('3');
+      await form.getByLabel('Комментарий').fill('я'.repeat(201));
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      assert.equal(await text(form.locator('.field__error:not([hidden])')), 'Не длиннее 200 символов');
+      await form.getByLabel('Комментарий').fill(`Шапочка, очки\n${XSS}`);
+      await form.getByRole('button', { name: 'Сохранить' }).click();
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      const want = `Шапочка, очки ${XSS}`; // перевод строки — пробел, разметка — текстом
+      assert.equal(await text(page.locator('[data-role=day-lessons] .row__meta')), 'Маша · каб. 3', 'кабинет — отдельно');
+      assert.equal(await text(page.locator('[data-role=day-lessons] [data-role=lesson-comment]')), want);
+      await page.locator('[data-role=clubs] .row').first().click();
+      const details = page.locator('dialog[open] .details__list');
+      assert.equal(await text(details.locator('.details__row', { has: page.getByText('Комментарий', { exact: true }) }).locator('dd')), want);
+      await page.locator('dialog[open]').getByRole('button', { name: 'Редактировать' }).click();
+      assert.equal(await page.locator('dialog[open]').getByLabel('Комментарий').inputValue(), want);
+      await page.keyboard.press('Escape');
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Главная' }).click();
+      assert.equal(await text(page.locator('.row--lesson [data-role=lesson-comment]')), want);
+      await assertClean(app);
+    });
+  });
 });
 
 describe('кружки', () => {

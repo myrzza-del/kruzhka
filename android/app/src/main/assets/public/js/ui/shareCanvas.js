@@ -77,6 +77,7 @@ const HEAD = 230;
 const DAY_H = 88;
 const ROW_H = 92;
 const LINE_H = 54;
+const COMMENT_H = 44; // строка комментария кружка (решение 118)
 const FOOT = 110;
 const TITLE_X = PAD + 170;
 
@@ -88,7 +89,8 @@ function layout(ctx, plan) {
 
 /** Высота картинки недели. */
 export function weekHeight(plan, titles = plan.days.map((d) => d.lessons.map(() => ['']))) {
-  const rows = titles.flat().reduce((n, lines) => n + ROW_H + (lines.length - 1) * LINE_H, 0);
+  const rows = plan.days.reduce((n, d, di) => n + d.lessons.reduce((m, l, li) => m + ROW_H
+    + (titles[di][li].length - 1) * LINE_H + (l.comment ? COMMENT_H : 0), 0), 0);
   const body = plan.days.length ? plan.days.length * DAY_H + rows + 24 : 160;
   return HEAD + body + FOOT;
 }
@@ -125,7 +127,11 @@ export function drawWeek(canvas, plan) {
       ctx.fillStyle = C.muted;
       ctx.font = font(34, 400);
       ctx.fillText(fit(ctx, [l.child, l.where].filter(Boolean).join(' · '), WIDTH - TITLE_X - 36 - PAD), TITLE_X + 36, y + 88 + extra);
-      y += ROW_H + extra;
+      if (l.comment) {
+        ctx.font = `italic ${font(32, 400)}`;
+        ctx.fillText(fit(ctx, l.comment, WIDTH - TITLE_X - 36 - PAD), TITLE_X + 36, y + 88 + extra + COMMENT_H);
+      }
+      y += ROW_H + extra + (l.comment ? COMMENT_H : 0);
     });
     ctx.fillStyle = C.line;
     ctx.fillRect(PAD, y + 8, WIDTH - 2 * PAD, 2);

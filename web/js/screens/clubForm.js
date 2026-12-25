@@ -10,7 +10,7 @@ import { changeClubPayType, createClub, ensureClubPayments, previewChangePayType
 import { abonementPeriods, isActive } from '../domain/clubs.js';
 import { formatDay, PAY_TYPE_LABELS, WEEKDAY_FULL } from '../domain/labels.js';
 import { h } from '../ui/dom.js';
-import { makeForm, radioField, selectField, textField } from '../ui/form.js';
+import { makeForm, radioField, selectField, textAreaField, textField } from '../ui/form.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { showToast } from '../ui/toast.js';
 import { cleanNote, dateError } from '../ui/validate.js';
@@ -38,7 +38,7 @@ export function validateClub(v) {
   if (v.payType === 'package' && !intIn(v.packageSize, 1, 99)) errors.packageSize = 'Занятий в пакете от 1 до 99';
   const start = dateError(v.startDate, 'Укажите дату начала');
   if (start) errors.startDate = start;
-  for (const [name, max] of [['teacher', 60], ['place', 100], ['room', 20]]) {
+  for (const [name, max] of [['teacher', 60], ['place', 100], ['room', 20], ['comment', 200]]) {
     if (len(v[name] ?? '') > max) errors[name] = `Не длиннее ${max} символов`;
   }
   if (v.schedule.length === 0) errors.schedule = 'Выберите хотя бы один день';
@@ -154,6 +154,8 @@ export function openClubForm(ctx, club = null, opts = {}) {
     teacher: textField({ label: 'Преподаватель', name: 'teacher', value: club?.teacher ?? '', hint: 'Необязательно, до 60 символов' }),
     place: textField({ label: 'Место', name: 'place', value: club?.place ?? '', hint: 'Необязательно, например адрес; до 100 символов' }),
     room: textField({ label: 'Кабинет', name: 'room', value: club?.room ?? '', hint: 'Необязательно, до 20 символов' }),
+    // Решение 118: что взять с собой и т. п.
+    comment: textAreaField({ label: 'Комментарий', name: 'comment', value: club?.comment ?? '', rows: 2, hint: 'Необязательно, например: сменка, форма, вода; до 200 символов' }),
   };
   // Срок абонемента (решение 91) — у оплаченного абонемента.
   const period = club?.payType === 'month' ? abonementPeriods(club, ctx.store.all('payments')).at(-1) : null;
@@ -211,6 +213,7 @@ export function openClubForm(ctx, club = null, opts = {}) {
           teacher: cleanNote(v.teacher),
           place: cleanNote(v.place),
           room: cleanNote(v.room),
+          comment: cleanNote(v.comment),
         };
         if (club && v.payType !== club.payType) {
           if (!(await confirmPayTypeChange(ctx, club, { ...data, payType: v.payType }, today))) return;

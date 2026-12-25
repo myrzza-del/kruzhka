@@ -47,6 +47,11 @@ export function breakNotes(date, children) {
     h('p', { class: 'row__main' }, childDot(child), `${child.name}: ${BREAK_LABELS[brk.kind].toLowerCase()} до ${formatDay(brk.to)} — занятий нет`))));
 }
 
+/** Комментарий кружка под занятием (решение 118): «сменка, форма». */
+export function lessonComment(club) {
+  return club.comment ? h('p', { class: 'row__comment', 'data-role': 'lesson-comment', text: club.comment }) : null;
+}
+
 /** «Маша · каб. 12» — кабинет в строке занятия (решение 103). */
 export function lessonMeta(child, club) {
   return [child?.name, club.room ? `каб. ${club.room}` : null].filter(Boolean).join(' · ');
@@ -93,6 +98,7 @@ export function openClubDetails(ctx, clubId) {
         row('Преподаватель', club.teacher),
         row('Место', club.place),
         row('Кабинет', club.room),
+        row('Комментарий', club.comment),
       ),
       h('div', { class: 'sheet__actions' },
         club.payType === 'package' && isActive(club)
@@ -207,7 +213,7 @@ function dayLessons(ctx, date, today) {
     const due = needsMark(lesson, date, today, nowTime);
     return h('li', { class: ['row', 'row--lesson', ...childTone(child), due ? 'is-due' : null, status === 'cancelled' || movedTo ? 'is-off' : null], 'data-club': club.id },
       h('p', { class: 'row__time', text: time }),
-      h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta' }, childDot(child), lessonMeta(child, club))),
+      h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta' }, childDot(child), lessonMeta(child, club)), lessonComment(club)),
       due ? h('p', { class: 'row__due', 'data-role': 'needs-mark', text: 'Занятие прошло — отметьте посещение' }) : null,
       attendanceControls(ctx, { ...lesson, date, today, keyPrefix: `att-${club.id}-${date}` }));
   }))];

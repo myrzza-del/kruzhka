@@ -31,7 +31,7 @@ test('расписание недели: только выбранные дет�
   const all = weekPlan(w.data(), '2026-12-14', [w.masha.id, w.petya.id]);
   assert.equal(all.period, '14–20 декабря');
   assert.deepEqual(all.days.map((d) => d.label), ['Вт, 15 декабря', 'Ср, 16 декабря', 'Чт, 17 декабря']);
-  assert.deepEqual(all.days[1].lessons, [{ time: '18:00', title: 'Бассейн', child: 'Петя', color: '#2e7d32', where: 'ФОК «Волна»' }]);
+  assert.deepEqual(all.days[1].lessons, [{ time: '18:00', title: 'Бассейн', child: 'Петя', color: '#2e7d32', where: 'ФОК «Волна»', comment: '' }]);
   assert.equal(all.days[0].lessons[0].where, 'каб. 12');
   const masha = weekPlan(w.data(), '2026-12-14', [w.masha.id]);
   assert.deepEqual(masha.days.map((d) => d.date), ['2026-12-15', '2026-12-17']);
@@ -93,4 +93,15 @@ test('решение 116: однобуквенное слово не висит 
   // «Бассейн для начинающих и» — 24 знака, влезло бы в 25; «и» уходит на вторую строку
   assert.deepEqual(wrap(ctx, 'Бассейн для начинающих и продолжающих', 250, 2), ['Бассейн для начинающих', 'и продолжающих']);
   assert.deepEqual(glueShort(['Музыка', 'в', 'школе', 'и']), ['Музыка', 'в школе', 'и']);
+});
+
+test('решение 118: комментарий кружка — в расписании недели и добавляет строку высоты картинки', async () => {
+  const w = await world();
+  await w.store.transact((tx) => tx.update('clubs', w.pool.id, { comment: 'Шапочка, очки' }));
+  const plan = weekPlan(w.data(), '2026-12-14', [w.masha.id, w.petya.id]);
+  assert.equal(plan.days[1].lessons[0].comment, 'Шапочка, очки');
+  assert.equal(plan.days[0].lessons[0].comment, '');
+  const { weekHeight } = await import('../../web/js/ui/shareCanvas.js');
+  const without = { ...plan, days: plan.days.map((d) => ({ ...d, lessons: d.lessons.map((l) => ({ ...l, comment: '' })) })) };
+  assert.equal(weekHeight(plan) - weekHeight(without), 44);
 });

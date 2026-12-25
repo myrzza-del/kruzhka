@@ -17,7 +17,7 @@ import { safeHttpUrl } from '../core/url.js';
 // Версия 7: преподаватель, место, кабинет; переносы занятий; отметка «Отменено» (решения 103, 104).
 // Версия 8: прежние графики кружка — новый график с выбранной даты (решение 105).
 // Версия 9: каникулы и болезни ребёнка (решение 106).
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 export const BREAK_KINDS = ['vacation', 'sick'];
 // Хранилище принимает до 200 символов (так было в версии 2); форма — до 100 (решение 85).
 export const NOTE_MAX = 200;
@@ -203,6 +203,7 @@ export const FIELDS = {
     teacher: v.text(0, 60),
     place: v.text(0, 100),
     room: v.text(0, 20),
+    comment: v.text(0, NOTE_MAX),
     moves: v.moves(),
     pastSchedules: v.pastSchedules(),
     archivedAt: v.tsOrNull(),
@@ -239,7 +240,7 @@ export const DEFAULTS = {
   },
   clubs: {
     institutionId: null, payDay: null, packageSize: null, payTypeSince: null, skippedMonths: [],
-    teacher: '', place: '', room: '', moves: [], pastSchedules: [], archivedAt: null,
+    teacher: '', place: '', room: '', comment: '', moves: [], pastSchedules: [], archivedAt: null,
   },
   attendance: { charged: true },
 };
@@ -432,6 +433,8 @@ export const MIGRATIONS = {
   7: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, pastSchedules: [] })) : d.clubs }),
   // 8 → 9: каникул и болезней ещё нет.
   8: (d) => ({ ...d, children: Array.isArray(d.children) ? d.children.map((x) => ({ ...x, breaks: [] })) : d.children }),
+  // 9 → 10: комментария у кружков ещё нет (решение 118).
+  9: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, comment: '' })) : d.clubs }),
 };
 
 /**
