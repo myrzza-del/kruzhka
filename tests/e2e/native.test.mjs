@@ -417,6 +417,34 @@ test('решение 112: нажатие на виджет при свёрнут
   }
 });
 
+test('решение 119: «Поделиться» занятием на «телефоне» — PNG во временной папке, текст с полями кружка', async () => {
+  const { context, page, log } = await openNative({ time: '2026-12-16T07:00:00Z' });
+  try {
+    await page.evaluate(async () => {
+      const { getStore } = await import('./js/data/index.js');
+      const { createClub } = await import('./js/domain/actions.js');
+      const s = getStore();
+      const c = await s.transact((tx) => tx.create('children', { name: 'Маша', kind: 'school' }));
+      await s.transact((tx) => createClub(tx, { childId: c.id, title: 'Бассейн', payType: 'month', price: 350000, payDay: 17, startDate: '2026-11-02', place: 'ФОК «Волна»', room: '3', teacher: 'Иванова А. П.', comment: 'Шапочка, очки', schedule: [{ weekday: 3, time: '18:00' }] }, '2026-12-16'));
+    });
+    await page.reload();
+    await page.locator('.tabbar').waitFor();
+    await page.getByRole('button', { name: 'Поделиться: Бассейн' }).click();
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.method === 'share'));
+    const write = (await calls(page, 'writeFile')).at(-1).arg;
+    assert.equal(write.path, 'kruzhka-share-lesson-2026-12-16.png');
+    assert.equal(write.directory, 'CACHE');
+    assert.ok(write.data.startsWith('iVBORw0KGgo'), 'PNG');
+    const share = (await calls(page, 'share')).at(-1).arg;
+    assert.deepEqual(share.files, ['file:///data/user/0/ru.kruzhka.app/cache/kruzhka-share-lesson-2026-12-16.png']);
+    assert.equal(share.text, 'Бассейн — ср, 16 декабря, 18:00\nМаша\nГде: ФОК «Волна», каб. 3\nПреподаватель: Иванова А. П.\nКомментарий: Шапочка, очки\n\nСобрано в Кружке: https://www.rustore.ru/catalog/app/ru.kruzhka.app');
+    assert.deepEqual(log.errors, []);
+    assert.deepEqual(log.external, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test('решение 113: картинки «Поделиться» на «телефоне» — PNG во временной папке, текст со ссылкой на RuStore', async () => {
   const { context, page, log } = await openNative({ time: '2026-12-16T07:00:00Z' });
   try {

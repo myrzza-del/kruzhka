@@ -11,6 +11,7 @@ import { makeForm, textField } from '../ui/form.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { dateError } from '../ui/validate.js';
 import { openClubForm } from './clubForm.js';
+import { shareLesson } from './shareSheets.js';
 
 /** Подпись под «Не был» у пакета: что стало с занятием. У других типов подписи нет. */
 export function absenceNote(club, charged) {
@@ -102,7 +103,7 @@ export function openMoveLesson(ctx, club, date) {
  * Сегодня и раньше: «Был», «Не был», «Отменено»; будущее — только «Отменено» (решение 103).
  * «Перенести» — у неотмеченного занятия (решение 104). Перенесённое в другой день — только подпись.
  */
-export function attendanceControls(ctx, { club, date, status, charged, keyPrefix, today, movedFrom = null, movedTo = null }) {
+export function attendanceControls(ctx, { club, date, time, status, charged, keyPrefix, today, movedFrom = null, movedTo = null }) {
   const original = movedFrom ?? date;
   const moveBtn = h('button', {
     type: 'button', class: 'btn btn--ghost row__move', 'data-key': `${keyPrefix}-move`, 'aria-label': `Перенести: ${club.title}`,
@@ -135,6 +136,12 @@ export function attendanceControls(ctx, { club, date, status, charged, keyPrefix
       past ? btn('present', 'Был') : null,
       past ? btn('absent', 'Не был') : null,
       btn('cancelled', 'Отменено')),
-    status === null ? h('div', { class: 'row__buttons' }, moveBtn) : null,
+    // Решение 119: «Поделиться» — у неотменённого занятия, рядом с «Перенести».
+    status !== 'cancelled' ? h('div', { class: 'row__buttons' },
+      status === null ? moveBtn : null,
+      h('button', {
+        type: 'button', class: 'btn btn--ghost row__move', 'data-key': `${keyPrefix}-share`, 'aria-label': `Поделиться: ${club.title}`,
+        on: { click: () => shareLesson(ctx, club.id, date, time) },
+      }, 'Поделиться')) : null,
   ];
 }

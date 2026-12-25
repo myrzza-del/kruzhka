@@ -84,3 +84,25 @@ export function paymentShareText(card, cabinetUrl = null) {
   if (cabinetUrl) lines.push(`Кабинет оплаты: ${cabinetUrl}`);
   return `${lines.join('\n')}\n\n${FOOTER}: ${STORE_URL}`;
 }
+
+/**
+ * Карточка одного занятия (решение 119): когда, что, кто, учреждение, где, преподаватель,
+ * комментарий. Пустые поля не показываются.
+ */
+export function lessonCard(club, child, institution, date, time) {
+  const rows = [
+    ['Учреждение', institution?.name ?? ''],
+    ['Где', [club.place, club.room ? `каб. ${club.room}` : ''].filter(Boolean).join(', ')],
+    ['Преподаватель', club.teacher ?? ''],
+    ['Комментарий', club.comment ?? ''],
+  ].filter(([, value]) => value);
+  return { when: `${dayLabel(date)}, ${time}`, title: club.title, child: child?.name ?? '', color: color(child), rows };
+}
+
+/** Текст рядом с карточкой занятия. */
+export function lessonShareText(card) {
+  const lines = [`${card.title} — ${card.when.replace(/^./, (c) => c.toLowerCase())}`];
+  if (card.child) lines.push(card.child);
+  for (const [label, value] of card.rows) lines.push(`${label}: ${value}`);
+  return `${lines.join('\n')}\n\n${FOOTER}: ${STORE_URL}`;
+}

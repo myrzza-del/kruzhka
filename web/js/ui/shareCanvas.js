@@ -174,5 +174,49 @@ export function drawPayment(canvas, card) {
   return canvas;
 }
 
+/** Высота карточки занятия: не меньше квадрата, длинные поля добавляют строки. */
+function lessonLayout(ctx, card) {
+  ctx.font = font(68, 800);
+  const title = wrap(ctx, card.title, WIDTH - 2 * PAD, 2);
+  ctx.font = font(44, 500);
+  const rows = card.rows.map(([label, value]) => [label, wrap(ctx, value, WIDTH - 2 * PAD, label === 'Комментарий' ? 3 : 2)]);
+  const body = 330 + title.length * 84 + (card.child ? 100 : 20) + rows.reduce((n, [, lines]) => n + 52 + lines.length * 58 + 30, 0);
+  return { title, rows, height: Math.max(WIDTH, body + 40 + FOOT) };
+}
+
+/** Карточка занятия (решение 119): день и время, название, ребёнок, поля кружка. */
+export function drawLesson(canvas, card) {
+  canvas.width = WIDTH;
+  const { title, rows, height } = lessonLayout(canvas.getContext('2d'), card);
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, WIDTH, height);
+  header(ctx, card.when, 'Занятие', 210);
+  let y = 330;
+  ctx.fillStyle = C.text;
+  ctx.font = font(68, 800);
+  for (const line of title) { ctx.fillText(line, PAD, y); y += 84; }
+  if (card.child) {
+    dot(ctx, PAD + 16, y - 2, 16, card.color);
+    ctx.fillStyle = C.text;
+    ctx.font = font(48, 600);
+    ctx.fillText(fit(ctx, card.child, WIDTH - 2 * PAD - 50), PAD + 50, y + 14);
+    y += 100;
+  } else y += 20;
+  for (const [label, lines] of rows) {
+    ctx.fillStyle = C.muted;
+    ctx.font = font(34, 600);
+    ctx.fillText(label, PAD, y + 34);
+    y += 52;
+    ctx.fillStyle = C.text;
+    ctx.font = font(44, 500);
+    for (const line of lines) { ctx.fillText(line, PAD, y + 44); y += 58; }
+    y += 30;
+  }
+  footer(ctx, height - FOOT);
+  return canvas;
+}
+
 /** PNG в base64 (без префикса data:). */
 export const toBase64Png = (canvas) => canvas.toDataURL('image/png').split(',')[1];

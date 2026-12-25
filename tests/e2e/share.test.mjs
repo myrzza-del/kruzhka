@@ -109,6 +109,30 @@ test('один ребёнок — без выбора детей', async () => {
   });
 });
 
+test('решение 119: «Поделиться» занятием — PNG 1080 px шириной на Главной и в «Занятиях»; у отменённого кнопки нет', async () => {
+  await withApp({}, async (app) => {
+    const { page } = app;
+    await seed(page);
+    // Главная: сегодня (среда) — Бассейн 18:00
+    const share = page.getByRole('button', { name: 'Поделиться: Бассейн' });
+    const [dl] = await Promise.all([page.waitForEvent('download'), share.click()]);
+    assert.equal(dl.suggestedFilename(), 'kruzhka-share-lesson-2026-12-16.png');
+    const size = await pngSize(dl);
+    assert.equal(size.width, 1080);
+    assert.ok(size.height >= 1080);
+    assert.equal(await page.locator('.toast').last().textContent(), 'Картинка сохранена');
+    // «Отменено» — кнопки нет
+    await page.getByRole('button', { name: 'Отменено: Бассейн' }).click();
+    await page.getByRole('button', { name: 'Поделиться: Бассейн' }).waitFor({ state: 'detached' });
+    // «Занятия», будущий день: Шахматы в четверг
+    await page.getByRole('button', { name: 'Занятия', exact: true }).click();
+    await page.locator('[data-date="2026-12-17"]').first().click();
+    const [dl2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Поделиться: Шахматы' }).click()]);
+    assert.equal(dl2.suggestedFilename(), 'kruzhka-share-lesson-2026-12-17.png');
+    await assertClean(app);
+  });
+});
+
 test('«Переслать» неоплаченный платёж — карточка PNG 1080×1080; у оплаченного кнопки нет', async () => {
   await withApp({}, async (app) => {
     const { page } = app;

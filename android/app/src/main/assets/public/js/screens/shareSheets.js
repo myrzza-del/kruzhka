@@ -4,8 +4,8 @@
 import { reportError } from '../core/errors.js';
 import { isActive } from '../domain/clubs.js';
 import { countdown } from '../domain/payments.js';
-import { paymentCard, paymentShareText, weekPlan, weekShareText } from '../domain/share.js';
-import { drawPayment, drawWeek, toBase64Png } from '../ui/shareCanvas.js';
+import { lessonCard, lessonShareText, paymentCard, paymentShareText, weekPlan, weekShareText } from '../domain/share.js';
+import { drawLesson, drawPayment, drawWeek, toBase64Png } from '../ui/shareCanvas.js';
 import { checkboxField } from '../ui/form.js';
 import { h } from '../ui/dom.js';
 import { openSheet } from '../ui/layers.js';
@@ -66,5 +66,16 @@ export async function sharePayment(ctx, p, cabinetUrl) {
   const card = paymentCard(p, ctx.store.get('children', p.childId), today, countdown(p, today).days);
   const canvas = drawPayment(document.createElement('canvas'), card);
   const shared = await send(ctx, { canvas, name: `kruzhka-share-payment-${p.dueDate}.png`, text: paymentShareText(card, cabinetUrl), title: card.when });
+  if (shared && ctx.platform.name === 'web') showToast('Картинка сохранена');
+}
+
+/** «Поделиться» занятием (решение 119): карточка и текст сразу в системное окно. */
+export async function shareLesson(ctx, clubId, date, time) {
+  const club = ctx.store.get('clubs', clubId);
+  if (!club) return;
+  const institution = club.institutionId ? ctx.store.get('institutions', club.institutionId) : null;
+  const card = lessonCard(club, ctx.store.get('children', club.childId), institution, date, time);
+  const canvas = drawLesson(document.createElement('canvas'), card);
+  const shared = await send(ctx, { canvas, name: `kruzhka-share-lesson-${date}.png`, text: lessonShareText(card), title: club.title });
   if (shared && ctx.platform.name === 'web') showToast('Картинка сохранена');
 }

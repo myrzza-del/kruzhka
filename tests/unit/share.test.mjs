@@ -105,3 +105,16 @@ test('решение 118: комментарий кружка — в распи�
   const without = { ...plan, days: plan.days.map((d) => ({ ...d, lessons: d.lessons.map((l) => ({ ...l, comment: '' })) })) };
   assert.equal(weekHeight(plan) - weekHeight(without), 44);
 });
+
+test('решение 119: карточка занятия — день и время, учреждение, где, преподаватель, комментарий; пустое не показывается', async () => {
+  const { lessonCard, lessonShareText } = await import('../../web/js/domain/share.js');
+  const full = { title: 'Бассейн', place: 'ФОК «Волна»', room: '3', teacher: 'Иванова А. П.', comment: 'Шапочка, очки' };
+  const card = lessonCard(full, { name: 'Петя', color: 'green' }, { name: 'Школа № 5' }, '2026-12-16', '18:00');
+  assert.equal(card.when, 'Ср, 16 декабря, 18:00');
+  assert.equal(card.color, '#2e7d32');
+  assert.deepEqual(card.rows, [['Учреждение', 'Школа № 5'], ['Где', 'ФОК «Волна», каб. 3'], ['Преподаватель', 'Иванова А. П.'], ['Комментарий', 'Шапочка, очки']]);
+  assert.equal(lessonShareText(card), `Бассейн — ср, 16 декабря, 18:00\nПетя\nУчреждение: Школа № 5\nГде: ФОК «Волна», каб. 3\nПреподаватель: Иванова А. П.\nКомментарий: Шапочка, очки\n\n${FOOTER}: ${STORE_URL}`);
+  const bare = lessonCard({ title: 'Шахматы', place: '', room: '12', teacher: '', comment: '' }, null, null, '2026-12-17', '17:00');
+  assert.deepEqual(bare.rows, [['Где', 'каб. 12']]);
+  assert.equal(lessonShareText(bare), `Шахматы — чт, 17 декабря, 17:00\nГде: каб. 12\n\n${FOOTER}: ${STORE_URL}`);
+});
