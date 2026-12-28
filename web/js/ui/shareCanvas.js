@@ -192,7 +192,7 @@ export function drawLesson(canvas, card) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, WIDTH, height);
-  header(ctx, card.when, 'Занятие', 210);
+  header(ctx, card.when, card.kind ?? 'Занятие', 210);
   let y = 330;
   ctx.fillStyle = C.text;
   ctx.font = font(68, 800);

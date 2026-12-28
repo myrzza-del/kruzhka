@@ -81,7 +81,7 @@ export function createBackground({
   let lastWidget = null;
   const syncWidget = () => enqueue(async () => {
     if (!platform.widget) return;
-    const data = { children: store.all('children'), clubs: store.all('clubs'), attendance: store.all('attendance') };
+    const data = { children: store.all('children'), clubs: store.all('clubs'), attendance: store.all('attendance'), events: store.all('events') };
     const json = JSON.stringify(widgetSnapshot(data, today(clock())));
     if (json === lastWidget) return;
     await platform.widget.update(json);

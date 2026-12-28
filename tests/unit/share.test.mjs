@@ -118,3 +118,25 @@ test('решение 119: карточка занятия — день и вре
   assert.deepEqual(bare.rows, [['Где', 'каб. 12']]);
   assert.equal(lessonShareText(bare), `Шахматы — чт, 17 декабря, 17:00\nГде: каб. 12\n\n${FOOTER}: ${STORE_URL}`);
 });
+
+test('решение 124: разовые события — в расписании недели по времени, отменённые и чужие дети — нет; карточка события', async () => {
+  const w = await world();
+  const { createEvent, setEventCancelled } = await import('../../web/js/domain/events.js');
+  const { eventCard, lessonShareText } = await import('../../web/js/domain/share.js');
+  const doctor = await w.store.transact((tx) => createEvent(tx, { childId: w.masha.id, title: 'Врач', date: '2026-12-15', time: '10:30', place: 'Поликлиника № 2', comment: 'Взять полис' }, { amount: 50000, dueDate: '2026-12-15' }));
+  await w.store.transact((tx) => createEvent(tx, { childId: w.masha.id, title: 'Ёлка', date: '2026-12-15', time: '19:00' }));
+  const off = await w.store.transact((tx) => createEvent(tx, { childId: w.masha.id, title: 'Цирк', date: '2026-12-18', time: '12:00' }));
+  await w.store.transact((tx) => setEventCancelled(tx, off.event.id, true));
+  await w.store.transact((tx) => createEvent(tx, { childId: w.petya.id, title: 'Стоматолог', date: '2026-12-15', time: '09:00' }));
+  const data = { ...w.data(), events: w.store.all('events') };
+  const plan = weekPlan(data, '2026-12-14', [w.masha.id]);
+  assert.deepEqual(plan.days.map((d) => d.label), ['Вт, 15 декабря', 'Чт, 17 декабря'], 'отменённый цирк — нет');
+  assert.deepEqual(plan.days[0].lessons.map((l) => `${l.time} ${l.title} ${l.where}`), ['10:30 Врач Поликлиника № 2', '17:00 Шахматы каб. 12', '19:00 Ёлка ']);
+  assert.equal(plan.days[0].lessons[0].comment, 'Взять полис');
+  const card = JSON.parse(JSON.stringify(eventCard(doctor.event, w.masha, doctor.payment)).replace(/\u00a0| /g, ' '));
+  assert.deepEqual(card, {
+    when: 'Вт, 15 декабря, 10:30', title: 'Врач', child: 'Маша', color: '#283593', kind: 'Событие',
+    rows: [['Где', 'Поликлиника № 2'], ['Оплата', '500 ₽ до 15 декабря'], ['Комментарий', 'Взять полис']],
+  });
+  assert.equal(lessonShareText(card).replace(/\u00a0/g, ' '), `Врач — вт, 15 декабря, 10:30\nМаша\nГде: Поликлиника № 2\nОплата: 500 ₽ до 15 декабря\nКомментарий: Взять полис\n\n${FOOTER}: ${STORE_URL}`);
+});

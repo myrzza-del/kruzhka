@@ -6,6 +6,7 @@ import { addDays, weekday } from '../core/dates.js';
 import { formatMoney } from '../core/money.js';
 import { pluralDays } from '../core/plural.js';
 import { lessonsOn } from './clubs.js';
+import { eventsOn } from './events.js';
 import { formatDay, WEEKDAY_SHORT } from './labels.js';
 import { WIDGET_COLORS } from './widget.js';
 
@@ -30,7 +31,7 @@ export const dayLabel = (date) => `${WEEKDAY_SHORT[weekday(date) - 1]}, ${format
  * и дни каникул и болезни не показываются; перенесённые — в новый день.
  * @returns {{ period: string, days: { date: string, label: string, lessons: object[] }[] }}
  */
-export function weekPlan({ children, clubs, attendance }, monday, childIds) {
+export function weekPlan({ children, clubs, attendance, events = [] }, monday, childIds) {
   const chosen = new Set(childIds);
   const byId = new Map(children.map((c) => [c.id, c]));
   const days = [];
@@ -49,6 +50,13 @@ export function weekPlan({ children, clubs, attendance }, monday, childIds) {
           comment: l.club.comment ?? '', // решение 118
         };
       });
+    // Решение 124: разовые события — вместе с занятиями, по времени; отменённые не показываются.
+    for (const e of eventsOn(date, events, children)) {
+      if (e.cancelled || !chosen.has(e.childId)) continue;
+      const child = byId.get(e.childId);
+      lessons.push({ time: e.time, title: e.title, child: child?.name ?? '', color: color(child), where: e.place, comment: e.comment });
+    }
+    lessons.sort((a, b) => a.time.localeCompare(b.time));
     if (lessons.length) days.push({ date, label: dayLabel(date), lessons });
   }
   return { period: weekPeriod(monday), days };
@@ -97,6 +105,13 @@ export function lessonCard(club, child, institution, date, time) {
     ['Комментарий', club.comment ?? ''],
   ].filter(([, value]) => value);
   return { when: `${dayLabel(date)}, ${time}`, title: club.title, child: child?.name ?? '', color: color(child), rows };
+}
+
+/** Карточка события (решение 124): как у занятия, поля — место, оплата, комментарий. */
+export function eventCard(ev, child, payment) {
+  const pay = payment ? (payment.paidDate ? `${formatMoney(payment.amount)}, оплачено` : `${formatMoney(payment.amount)} до ${formatDay(payment.dueDate)}`) : '';
+  const rows = [['Где', ev.place], ['Оплата', pay], ['Комментарий', ev.comment]].filter(([, value]) => value);
+  return { when: `${dayLabel(ev.date)}, ${ev.time}`, title: ev.title, child: child?.name ?? '', color: color(child), rows, kind: 'Событие' };
 }
 
 /** Текст рядом с карточкой занятия. */

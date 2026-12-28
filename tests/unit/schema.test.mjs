@@ -17,7 +17,7 @@ function child(extra = {}) {
 function payment(childId, extra = {}) {
   return {
     id: ids(), title: 'Питание', childId, category: 'school_meals', amount: 10050, dueDate: '2026-12-05',
-    paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null, clubMonth: null,
+    paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null, clubMonth: null, eventId: null,
     packageLessons: null, auto: false, amountEdited: false, deletedAt: null, ...stamps, ...extra,
   };
 }
@@ -220,7 +220,8 @@ test('миграция 1 → 9: старые данные открываются
     { id: ids(), clubId: k.id, date: '2026-11-05', status: 'absent', ...stamps },
   );
   const v2 = migrate(v1);
-  assert.equal(v2.schemaVersion, 11);
+  assert.equal(v2.schemaVersion, 12);
+  assert.deepEqual(v2.events, [], 'решение 124');
   assert.equal(v2.settings.theme, 'system', 'решение 121');
   assert.equal(v2.clubs[0].comment, '', 'решение 118');
   assert.deepEqual(v2.children[0].breaks, []);
@@ -235,7 +236,7 @@ test('миграция 1 → 9: старые данные открываются
   assert.equal(v2.institutions[0].note, '');
   assert.deepEqual(v2.attendance.map((a) => [a.status, a.charged]), [['present', true], ['absent', false]]);
   assert.equal(v1.payments[0].note, undefined, 'исходные данные не меняются');
-  assert.equal(SCHEMA_VERSION, 11);
+  assert.equal(SCHEMA_VERSION, 12);
 });
 
 test('миграция 2 → 4: цвета детям по порядку добавления, порядок записей не меняется', () => {

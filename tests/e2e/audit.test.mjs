@@ -44,6 +44,14 @@ async function seedHostile(page) {
       for (const c of tx.all('clubs')) tx.update('clubs', c.id, { title: next(60) });
       tx.updateSettings({ userName: next(30), remindersEnabled: true });
     });
+    // Решение 124: разовое событие сегодня (с оплатой) и отменённое — тоже с вредными строками.
+    const { createEvent, setEventCancelled } = await import('./js/domain/events.js');
+    await s.transact((tx) => {
+      const [a, b] = tx.all('children');
+      createEvent(tx, { childId: a.id, title: next(60), date: '2026-11-26', time: '12:00', place: next(100), comment: next(200) }, { amount: 50000, dueDate: '2026-11-28' });
+      const off = createEvent(tx, { childId: b.id, title: next(60), date: '2026-11-26', time: '13:00' });
+      setEventCancelled(tx, off.event.id, true);
+    });
     await getBackground().idle();
   }, PAYLOADS);
 }
@@ -107,9 +115,20 @@ async function tour(page) {
   await dlg(page).getByRole('button', { name: 'В архив' }).click();
   await stop('Занятия → подтверждение архива');
   await esc(page);
-  await page.getByRole('button', { name: '+ Кружок' }).click();
+  await page.getByRole('button', { name: '+ Добавить' }).click();
+  await page.locator('[data-key=add-club]').click();
   await dlg(page).getByRole('button', { name: 'Сохранить' }).click();
   await stop('Занятия → форма кружка с ошибками');
+  await esc(page);
+  await page.locator('.row--event').first().getByRole('button', { name: /^Подробнее/ }).click();
+  await stop('Занятия → событие');
+  await dlg(page).getByRole('button', { name: 'Удалить' }).click();
+  await stop('Занятия → подтверждение удаления события');
+  await esc(page);
+  await page.locator('[data-key=add-event]').click();
+  await dlg(page).getByText('Есть', { exact: true }).click();
+  await dlg(page).getByRole('button', { name: 'Сохранить' }).click();
+  await stop('Занятия → форма события с ошибками');
   await esc(page);
 
   await tab(page, 'Ещё');

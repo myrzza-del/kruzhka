@@ -159,9 +159,9 @@ export function createStore({ storage, clock = () => new Date(), idGen = newId }
         rec.deletedAt = now;
         rec.updatedAt = now;
       },
-      /** Удаление без следа: только для отметок посещений. */
+      /** Удаление без следа: отметки посещений и разовые события (решение 124). */
       remove(col, id) {
-        if (col !== 'attendance') throw new StoreError('Удалять без следа можно только отметки посещений');
+        if (col !== 'attendance' && col !== 'events') throw new StoreError('Удалять без следа можно только отметки посещений и события');
         find(col, id);
         draft[col] = draft[col].filter((r) => r.id !== id);
       },

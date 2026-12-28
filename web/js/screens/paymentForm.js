@@ -50,6 +50,8 @@ export function openPaymentForm(ctx, payment = null, onSaved) {
   }
   const institutions = ctx.store.all('institutions');
   const fromClub = payment?.clubId != null;
+  // Решение 124: платёж события — у ребёнка события.
+  const fromEvent = payment?.eventId != null;
 
   const fields = {
     title: textField({ label: 'Название', name: 'title', value: payment?.title ?? '' }),
@@ -87,6 +89,7 @@ export function openPaymentForm(ctx, payment = null, onSaved) {
     fields.childId.input.disabled = true;
     fields.category.input.disabled = true;
   }
+  if (fromEvent) fields.childId.input.disabled = true;
   const syncPaid = () => { fields.paidDate.el.hidden = !fields.paid.input.checked; };
   fields.paid.input.addEventListener('change', syncPaid);
   syncPaid();
@@ -95,7 +98,8 @@ export function openPaymentForm(ctx, payment = null, onSaved) {
     title: payment ? 'Платёж' : 'Новый платёж',
     content: (layer) => makeForm({
       fields,
-      extra: fromClub ? h('p', { class: 'form__note', text: 'Платёж создан кружком: ребёнок и категория задаются кружком.' }) : null,
+      extra: fromClub ? h('p', { class: 'form__note', text: 'Платёж создан кружком: ребёнок и категория задаются кружком.' })
+        : fromEvent ? h('p', { class: 'form__note', text: 'Платёж события: ребёнок — как у события.' }) : null,
       validate: (v) => validatePayment(v, today),
       onSubmit: async (v) => {
         const data = {
@@ -108,7 +112,8 @@ export function openPaymentForm(ctx, payment = null, onSaved) {
           note: cleanNote(v.note),
           remind: v.remind,
         };
-        if (!fromClub) Object.assign(data, { childId: v.childId, category: v.category });
+        if (!fromClub && !fromEvent) Object.assign(data, { childId: v.childId, category: v.category });
+        else if (fromEvent) data.category = v.category;
         const ok = await ctx.act(
           (tx) => (payment ? editPayment(tx, payment.id, data) : tx.create('payments', data)),
           payment ? 'Сохранено' : 'Платёж добавлен',

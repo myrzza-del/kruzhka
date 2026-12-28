@@ -163,3 +163,31 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+test('решение 124: «Поделиться» событием — PNG 1080 px; событие есть на картинке недели (высота растёт)', async () => {
+  await withApp({}, async (app) => {
+    const { page } = app;
+    await seed(page);
+    const weekHeight = async () => {
+      await page.getByRole('button', { name: 'Занятия', exact: true }).click();
+      await page.getByRole('button', { name: 'Отправить расписание недели' }).click();
+      const hgt = await page.locator('[data-role=share-preview]').evaluate((c) => c.height);
+      await page.keyboard.press('Escape');
+      return hgt;
+    };
+    const before = await weekHeight();
+    await page.evaluate(async () => {
+      const { getStore } = await import('./js/data/index.js');
+      const { createEvent } = await import('./js/domain/events.js');
+      const s = getStore();
+      const child = s.all('children')[0];
+      await s.transact((tx) => createEvent(tx, { childId: child.id, title: 'Врач', date: '2026-12-16', time: '10:30', place: 'Поликлиника' }));
+    });
+    assert.ok(await weekHeight() > before, 'строка события на картинке недели');
+    await page.getByRole('button', { name: 'Главная', exact: true }).click();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Поделиться: Врач' }).click()]);
+    assert.equal(dl.suggestedFilename(), 'kruzhka-share-event-2026-12-16.png');
+    assert.equal((await pngSize(dl)).width, 1080);
+    await assertClean(app);
+  });
+});

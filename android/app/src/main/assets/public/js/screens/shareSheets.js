@@ -4,7 +4,8 @@
 import { reportError } from '../core/errors.js';
 import { isActive } from '../domain/clubs.js';
 import { countdown } from '../domain/payments.js';
-import { lessonCard, lessonShareText, paymentCard, paymentShareText, weekPlan, weekShareText } from '../domain/share.js';
+import { eventPayment } from '../domain/events.js';
+import { eventCard, lessonCard, lessonShareText, paymentCard, paymentShareText, weekPlan, weekShareText } from '../domain/share.js';
 import { drawLesson, drawPayment, drawWeek, toBase64Png } from '../ui/shareCanvas.js';
 import { checkboxField } from '../ui/form.js';
 import { h } from '../ui/dom.js';
@@ -24,7 +25,7 @@ async function send(ctx, { canvas, name, text, title }) {
 /** Окно: выбор детей, предпросмотр (сам холст — CSP не пускает картинки data:/blob:), «Отправить». */
 export function openShareWeek(ctx, monday) {
   const children = ctx.store.all('children').filter(isActive);
-  const data = { children: ctx.store.all('children'), clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance') };
+  const data = { children: ctx.store.all('children'), clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance'), events: ctx.store.all('events') };
   const boxes = children.length > 1
     ? children.map((c) => ({ id: c.id, f: checkboxField({ label: c.name, name: `share-${c.id}`, checked: true }) }))
     : [];
@@ -77,5 +78,15 @@ export async function shareLesson(ctx, clubId, date, time) {
   const card = lessonCard(club, ctx.store.get('children', club.childId), institution, date, time);
   const canvas = drawLesson(document.createElement('canvas'), card);
   const shared = await send(ctx, { canvas, name: `kruzhka-share-lesson-${date}.png`, text: lessonShareText(card), title: club.title });
+  if (shared && ctx.platform.name === 'web') showToast('Картинка сохранена');
+}
+
+/** «Поделиться» событием (решение 124): карточка как у занятия. */
+export async function shareEvent(ctx, eventId) {
+  const ev = ctx.store.get('events', eventId);
+  if (!ev) return;
+  const card = eventCard(ev, ctx.store.get('children', ev.childId), eventPayment(ctx.store.all('payments'), ev.id));
+  const canvas = drawLesson(document.createElement('canvas'), card);
+  const shared = await send(ctx, { canvas, name: `kruzhka-share-event-${ev.date}.png`, text: lessonShareText(card), title: ev.title });
   if (shared && ctx.platform.name === 'web') showToast('Картинка сохранена');
 }

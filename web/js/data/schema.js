@@ -17,7 +17,9 @@ import { safeHttpUrl } from '../core/url.js';
 // Версия 7: преподаватель, место, кабинет; переносы занятий; отметка «Отменено» (решения 103, 104).
 // Версия 8: прежние графики кружка — новый график с выбранной даты (решение 105).
 // Версия 9: каникулы и болезни ребёнка (решение 106).
-export const SCHEMA_VERSION = 11;
+// Версия 10: комментарий кружка (решение 118). Версия 11: оформление (решение 121).
+// Версия 12: разовые события и платёж события (решение 124).
+export const SCHEMA_VERSION = 12;
 /** Оформление (решение 121): как в системе, светлая, тёмная. */
 export const THEMES = ['system', 'light', 'dark'];
 export const BREAK_KINDS = ['vacation', 'sick'];
@@ -45,7 +47,7 @@ export const PAY_TYPES = ['month', 'package', 'postpay'];
 export const ATTENDANCE = ['present', 'absent', 'cancelled'];
 export const REMINDER_OFFSETS = [3, 1, 0];
 export const MAX_URL_LENGTH = 2000;
-export const COLLECTIONS = ['children', 'institutions', 'payments', 'clubs', 'attendance'];
+export const COLLECTIONS = ['children', 'institutions', 'payments', 'clubs', 'attendance', 'events'];
 
 // ---- проверки отдельных значений: возвращают текст ошибки или null ----
 
@@ -183,6 +185,7 @@ export const FIELDS = {
     remind: v.bool(),
     clubId: v.idOrNull(),
     clubMonth: v.monthOrNull(),
+    eventId: v.idOrNull(),
     packageLessons: v.intOrNull(1, 99),
     auto: v.bool(),
     amountEdited: v.bool(),
@@ -220,6 +223,18 @@ export const FIELDS = {
     charged: v.bool(),
     ...stamps,
   },
+  // Разовое событие (решение 124): врач, мастер-класс. Платёж, если есть, ссылается на событие.
+  events: {
+    id: v.id(),
+    childId: v.id(),
+    title: v.text(1, 60),
+    date: v.date(),
+    time: v.time(),
+    place: v.text(0, 100),
+    comment: v.text(0, NOTE_MAX),
+    cancelled: v.bool(),
+    ...stamps,
+  },
 };
 
 export const SETTINGS_FIELDS = {
@@ -239,13 +254,14 @@ export const DEFAULTS = {
   institutions: { cabinetUrl: null, note: '' },
   payments: {
     paidDate: null, institutionId: null, cabinetUrl: null, note: '', validUntil: null, remind: true, clubId: null,
-    clubMonth: null, packageLessons: null, auto: false, amountEdited: false, deletedAt: null,
+    clubMonth: null, eventId: null, packageLessons: null, auto: false, amountEdited: false, deletedAt: null,
   },
   clubs: {
     institutionId: null, payDay: null, packageSize: null, payTypeSince: null, skippedMonths: [],
     teacher: '', place: '', room: '', comment: '', moves: [], pastSchedules: [], archivedAt: null,
   },
   attendance: { charged: true },
+  events: { place: '', comment: '', cancelled: false },
 };
 
 export function defaultSettings(nowIso) {
@@ -270,6 +286,7 @@ export function emptyState(nowIso) {
     payments: [],
     clubs: [],
     attendance: [],
+    events: [],
   };
 }
 
@@ -321,6 +338,7 @@ export function validateRecord(collection, rec) {
   if (collection === 'payments') {
     if (rec.clubMonth !== null && rec.clubId === null) errors.push(`${where}: месяц кружка без кружка`);
     if (rec.auto && rec.clubId === null) errors.push(`${where}: автоплатёж без кружка`);
+    if (rec.eventId !== null && rec.clubId !== null) errors.push(`${where}: платёж и кружка, и события`);
   }
   if (rec.updatedAt < rec.createdAt) errors.push(`${where}: изменено раньше, чем создано`);
   return errors;
@@ -374,6 +392,19 @@ export function validateState(state) {
     ref('clubs', p.clubId, where);
   }
   for (const a of state.attendance) ref('clubs', a.clubId, `attendance[${a.id.slice(0, 8)}]`);
+  for (const e of state.events) ref('children', e.childId, `events[${e.id.slice(0, 8)}]`);
+  // Удалённое событие оставляет след только в удалённых платежах (они стираются через 30 дней).
+  for (const p of state.payments) if (p.deletedAt === null) ref('events', p.eventId, `payments[${p.id.slice(0, 8)}]`);
+  // Платёж события — тому же ребёнку; у события не больше одного неудалённого платежа.
+  const eventPays = new Set();
+  for (const p of state.payments) {
+    if (p.eventId === null) continue;
+    const ev = state.events.find((e) => e.id === p.eventId);
+    if (ev && ev.childId !== p.childId) errors.push(`payments[${p.id.slice(0, 8)}]: ребёнок не совпадает с ребёнком события`);
+    if (p.deletedAt !== null) continue;
+    if (eventPays.has(p.eventId)) errors.push('два платежа одного события');
+    eventPays.add(p.eventId);
+  }
 
   // Связь «ребёнок: кружок» только в Club.childId: платёж кружка — тому же ребёнку.
   for (const p of state.payments) {
@@ -441,6 +472,12 @@ export const MIGRATIONS = {
   9: (d) => ({ ...d, clubs: Array.isArray(d.clubs) ? d.clubs.map((x) => ({ ...x, comment: '' })) : d.clubs }),
   // 10 → 11: оформление «как в системе» (решение 121).
   10: (d) => ({ ...d, settings: d.settings && typeof d.settings === 'object' ? { ...d.settings, theme: 'system' } : d.settings }),
+  // 11 → 12: разовые события (решение 124) — пустой список, у платежей нет события.
+  11: (d) => ({
+    ...d,
+    payments: Array.isArray(d.payments) ? d.payments.map((x) => ({ ...x, eventId: null })) : d.payments,
+    events: [],
+  }),
 };
 
 /**

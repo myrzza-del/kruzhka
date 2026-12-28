@@ -136,3 +136,14 @@ test('решение 122: состояние по размеру — новая 
   assert.equal(kindStatus(null, 'today'), null);
   assert.equal(widgetManual('Ближайшее занятие'), 'Долгое нажатие на рабочий стол → «Виджеты» → «Кружка» → «Ближайшее занятие».');
 });
+
+test('решение 124: разовые события попадают в виджет вместе с занятиями, по времени; отменённые — нет', async () => {
+  const w = await world();
+  const { createEvent, setEventCancelled } = await import('../../web/js/domain/events.js');
+  await w.store.transact((tx) => createEvent(tx, { childId: w.masha.id, title: 'Врач', date: '2026-12-09', time: '16:00' }));
+  const off = await w.store.transact((tx) => createEvent(tx, { childId: w.petya.id, title: 'Цирк', date: '2026-12-09', time: '19:00' }));
+  await w.store.transact((tx) => setEventCancelled(tx, off.event.id, true));
+  await w.bg.idle();
+  const s = last(w);
+  assert.deepEqual(s.days['2026-12-09'].map((l) => `${l.time} ${l.title}`), ['15:30 Футбол', '16:00 Врач', '17:00 Шахматы']);
+});

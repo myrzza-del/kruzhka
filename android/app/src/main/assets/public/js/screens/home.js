@@ -1,5 +1,7 @@
 // Главная (раздел 6).
 
+import { eventRow } from './events.js';
+import { eventsOn } from '../domain/events.js';
 import { formatMoney } from '../core/money.js';
 import { toLocalDateTime } from '../core/dates.js';
 import { isActive, lessonsOn, needsMark } from '../domain/clubs.js';
@@ -9,7 +11,7 @@ import { countdown, monthSummary, nearestPayment, soonAndOverdue } from '../doma
 import { reminderSummary } from '../domain/reminders.js';
 import { h } from '../ui/dom.js';
 import { attendanceControls } from './attendance.js';
-import { breakNotes, lessonComment, lessonMeta } from './lessons.js';
+import { breakNotes, byTime, lessonComment, lessonMeta } from './lessons.js';
 import { childDot, childTone } from './childColor.js';
 import { openChildForm } from './childForm.js';
 import { openMarkPaid, openPaymentReminder } from './paymentSheets.js';
@@ -128,6 +130,7 @@ export function renderHome(ctx) {
   const soon = nearest ? soonAndOverdue(payments, today, nearest.id) : [];
   const lessons = lessonsOn(today, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance'), children });
   const away = breakNotes(today, children);
+  const events = eventsOn(today, ctx.store.all('events'), children); // решение 124
 
   return h('section', { class: 'screen', 'data-screen': 'home' }, header,
     missedBlock(ctx),
@@ -138,8 +141,8 @@ export function renderHome(ctx) {
     soon.length ? section('Скоро и просрочено', 'pay', h('ul', { class: 'list' }, soon.map((p) => paymentButtonRow(ctx, p, today)))) : null,
     section('Сегодня в расписании', 'lessons',
       away,
-      lessons.length
-        ? h('ul', { class: 'list' }, lessons.map((l) => lessonRow(ctx, l, today)))
+      lessons.length || events.length
+        ? h('ul', { class: 'list' }, byTime(lessons.map((l) => ({ time: l.time, el: lessonRow(ctx, l, today) })), events.map((e) => ({ time: e.time, el: eventRow(ctx, e) }))))
         : h('p', { class: 'card empty__text', text: 'Сегодня занятий нет' })),
     monthBlock(payments, today),
   );

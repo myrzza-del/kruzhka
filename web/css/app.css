@@ -325,6 +325,8 @@ body { background: var(--bg); color: var(--text); overflow-x: hidden; }
 .badge--due { background: var(--badge-due-bg); color: var(--badge-due-text); }
 .badge--paid { background: var(--badge-paid-bg); color: var(--badge-paid-text); }
 .badge--overdue { background: var(--badge-overdue-bg); color: var(--badge-overdue-text); }
+/* Разовое событие (решение 124): метка «Событие» рядом с названием. */
+.badge--event { margin-left: 8px; padding: 0 8px; font-size: 0.8125rem; vertical-align: 2px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 
 .btn--danger-text { color: var(--danger); }
 

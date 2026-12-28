@@ -14,6 +14,8 @@ import { plural, PAYMENT_FORMS, WILL_BE_DELETED } from '../core/plural.js';
 import { h } from '../ui/dom.js';
 import { confirmDialog, openSheet } from '../ui/layers.js';
 import { openClubForm } from './clubForm.js';
+import { eventRow, openEventForm } from './events.js';
+import { eventsOn } from '../domain/events.js';
 
 /** Выбранная неделя или месяц и день живут, пока открыто приложение. Решение 107: вид «Месяц». */
 const view = { mode: 'week', monday: null, selected: null, month: null };
@@ -121,7 +123,9 @@ function weekStrip(ctx, today, rerender) {
   const attendance = ctx.store.all('attendance');
   const nowTime = toLocalDateTime(ctx.now()).slice(11);
   const children = ctx.store.all('children');
-  const hasLesson = (date) => lessonsOn(date, { clubs, attendance: [], children }).some((l) => !l.movedTo);
+  const events = ctx.store.all('events');
+  const hasLesson = (date) => lessonsOn(date, { clubs, attendance: [], children }).some((l) => !l.movedTo)
+    || eventsOn(date, events, children).some((e) => !e.cancelled); // решение 124
   const unmarked = (date) => lessonsOn(date, { clubs, attendance, children }).some((l) => needsMark(l, date, today, nowTime));
   const shift = (n) => {
     view.monday = addDays(view.monday, n * 7);
@@ -167,6 +171,7 @@ function monthGrid(ctx, today, rerender) {
   const clubs = ctx.store.all('clubs');
   const attendance = ctx.store.all('attendance');
   const children = ctx.store.all('children');
+  const events = ctx.store.all('events');
   const nowTime = toLocalDateTime(ctx.now()).slice(11);
   const first = dateInMonth(view.month, 1);
   const blanks = weekday(first) - 1;
@@ -179,16 +184,17 @@ function monthGrid(ctx, today, rerender) {
   };
   const cell = (date) => {
     const lessons = lessonsOn(date, { clubs, attendance, children }).filter((l) => !l.movedTo && l.status !== 'cancelled');
-    const kids = [...new Map(lessons.map((l) => [l.club.childId, ctx.store.get('children', l.club.childId)])).values()];
+    const dayEvents = eventsOn(date, events, children).filter((e) => !e.cancelled); // решение 124
+    const kids = [...new Map([...lessons.map((l) => l.club.childId), ...dayEvents.map((e) => e.childId)].map((id) => [id, ctx.store.get('children', id)])).values()];
     const unmarked = lessons.some((l) => needsMark(l, date, today, nowTime));
     const names = kids.map((k) => k?.name).filter(Boolean).join(', ');
     return h('button', {
       type: 'button',
       class: ['week__day', 'month__day', date === view.selected ? 'is-on' : null, date === today ? 'is-today' : null, unmarked ? 'has-unmarked' : null],
       'aria-pressed': date === view.selected ? 'true' : 'false',
-      'aria-label': `${formatDay(date)}${date === today ? ', сегодня' : ''}${lessons.length ? `, занятия: ${names}` : ''}${unmarked ? ', не отмечено посещение' : ''}`,
+      'aria-label': `${formatDay(date)}${date === today ? ', сегодня' : ''}${lessons.length + dayEvents.length ? `, занятия: ${names}` : ''}${unmarked ? ', не отмечено посещение' : ''}`,
       'data-date': date,
-      'data-lessons': String(lessons.length),
+      'data-lessons': String(lessons.length + dayEvents.length),
       on: { click: () => { view.selected = date; view.monday = startOfWeek(date); rerender(); } },
     }, h('span', { class: 'week__num', text: String(Number(date.slice(8))) }),
     h('span', { class: 'month__dots', 'aria-hidden': 'true' }, kids.slice(0, 3).map((k) => childDot(k))));
@@ -206,13 +212,21 @@ function monthGrid(ctx, today, rerender) {
   );
 }
 
+/** Занятия и разовые события дня (решение 124) — одним списком по времени. */
+export function byTime(lessonItems, eventItems) {
+  return [...lessonItems, ...eventItems].sort((a, b) => a.time.localeCompare(b.time)).map((x) => x.el);
+}
+
 function dayLessons(ctx, date, today) {
   const children = ctx.store.all('children');
   const lessons = lessonsOn(date, { clubs: ctx.store.all('clubs'), attendance: ctx.store.all('attendance'), children });
+  const events = eventsOn(date, ctx.store.all('events'), children);
   const away = breakNotes(date, children);
-  if (lessons.length === 0) return [away, h('p', { class: 'card empty__text', text: 'В этот день занятий нет' })];
+  if (lessons.length === 0 && events.length === 0) return [away, h('p', { class: 'card empty__text', text: 'В этот день занятий нет' })];
   const nowTime = toLocalDateTime(ctx.now()).slice(11);
-  return [away, h('ul', { class: 'list', 'data-role': 'day-lessons' }, lessons.map((lesson) => {
+  return [away, h('ul', { class: 'list', 'data-role': 'day-lessons' }, byTime(lessons.map((lesson) => ({ time: lesson.time, el: lessonEl(lesson) })), events.map((ev) => ({ time: ev.time, el: eventRow(ctx, ev) }))))];
+
+  function lessonEl(lesson) {
     const { club, time, status, movedTo } = lesson;
     const child = ctx.store.get('children', club.childId);
     const due = needsMark(lesson, date, today, nowTime);
@@ -221,7 +235,7 @@ function dayLessons(ctx, date, today) {
       h('div', { class: 'row__main' }, h('p', { class: 'row__title', text: club.title }), h('p', { class: 'row__meta' }, childDot(child), lessonMeta(child, club)), lessonComment(club)),
       due ? h('p', { class: 'row__due', 'data-role': 'needs-mark', text: 'Занятие прошло — отметьте посещение' }) : null,
       attendanceControls(ctx, { ...lesson, date, today, keyPrefix: `att-${club.id}-${date}` }));
-  }))];
+  }
 }
 
 /** «абонемент до 19 декабря · осталось 15 дней» — две строки на узком экране; текст строки не меняется. */
@@ -242,6 +256,19 @@ function clubCard(ctx, club, today) {
       h('span', { class: ['row__balance', !b.paid || b.expired ? 'is-unpaid' : null], 'data-role': 'balance' }, balanceParts(balanceText(b)))));
 }
 
+/** «+ Добавить» (решение 125): кружок или разовое событие на выбранный день. */
+export function openAddChooser(ctx, date) {
+  const item = (key, title, meta, onClick) => h('li', {},
+    h('button', { type: 'button', class: ['row', 'row--btn'], 'data-key': key, on: { click: onClick } },
+      h('span', { class: 'row__main' }, h('span', { class: 'row__title', text: title }), h('span', { class: 'row__meta', text: meta }))));
+  return openSheet({
+    title: 'Что добавить?',
+    content: (layer) => h('ul', { class: 'list', 'data-role': 'add-chooser' },
+      item('add-club', 'Кружок', 'Регулярные занятия по графику', () => { layer.close(); openClubForm(ctx); }),
+      item('add-event-choice', 'Разовое событие', `Врач, мастер-класс, экскурсия · ${formatDay(date)}`, () => { layer.close(); openEventForm(ctx, null, { date }); })),
+  });
+}
+
 export function renderLessons(ctx) {
   const today = ctx.today();
   const rerender = () => ctx.rerender();
@@ -256,7 +283,7 @@ export function renderLessons(ctx) {
   return h('section', { class: 'screen', 'data-screen': 'lessons' },
     h('div', { class: 'screen__head' },
       h('h1', { class: 'screen__title', text: 'Занятия' }),
-      h('button', { type: 'button', class: 'btn btn--primary', 'data-key': 'add-club', on: { click: () => openClubForm(ctx) } }, '+ Кружок')),
+      h('button', { type: 'button', class: 'btn btn--primary', 'data-key': 'add', on: { click: () => openAddChooser(ctx, view.selected) } }, '+ Добавить')),
     modeSwitch(rerender),
     view.mode === 'month' ? monthGrid(ctx, today, rerender) : weekStrip(ctx, today, rerender),
     // Решение 113: картинка с расписанием недели (в «Месяце» — недели выбранного дня).
@@ -266,12 +293,14 @@ export function renderLessons(ctx) {
     }, 'Отправить расписание недели') : null,
     h('section', { class: 'block', 'aria-labelledby': 'sec-day' },
       h('h2', { class: 'block__title', id: 'sec-day', 'data-role': 'day-title', text: view.selected === today ? `Сегодня, ${formatDay(view.selected)}` : `${WEEKDAY_FULL[weekday(view.selected) - 1]}, ${formatDay(view.selected)}` }),
-      dayLessons(ctx, view.selected, today)),
+      dayLessons(ctx, view.selected, today),
+      // Решение 124: разовое событие на выбранный день.
+      h('button', { type: 'button', class: 'btn btn--ghost btn--wide', 'data-key': 'add-event', on: { click: () => openEventForm(ctx, null, { date: view.selected }) } }, `+ Событие на ${formatDay(view.selected)}`)),
     h('section', { class: 'block', 'aria-labelledby': 'sec-clubs' },
       h('h2', { class: 'block__title', id: 'sec-clubs', text: 'Кружки' }),
       active.length
         ? h('ul', { class: 'list', 'data-role': 'clubs' }, active.map((c) => clubCard(ctx, c, today)))
-        : h('p', { class: 'card empty__text', text: 'Кружков пока нет. Добавьте кнопкой «+ Кружок».' }),
+        : h('p', { class: 'card empty__text', text: 'Кружков пока нет. Добавьте кнопкой «+ Добавить» → «Кружок».' }),
       archived.length
         ? h('details', { class: 'later' },
           h('summary', { class: 'later__summary' }, `Архив (${archived.length})`),
